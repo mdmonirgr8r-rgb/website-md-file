@@ -1,0 +1,97 @@
+// The whole road a person takes, in a real Chromium: select, look, record, save, find again, download. Build first: npm run build
+import test, { after, before } from 'node:test'; import assert from 'node:assert/strict'; import { execFileSync } from 'node:child_process'; import { mkdtemp, readFile, rm } from 'node:fs/promises'; import os from 'node:os'; import path from 'node:path';
+import { open, serve } from './harness.mjs';
+let site, dir; const open_ = [];
+before(async () => { site = await serve(); dir = await mkdtemp(path.join(os.tmpdir(), 'whatsit-')); });
+after(async () => { await Promise.all(open_.map((x) => x.ctx.close())); site?.close(); await rm(dir, { recursive: true, force: true }); });
+
+// A fresh browser with a page and the panel beside it. Every test ends by asking whether anything went wrong in the console.
+async function start(file, { first = false } = {}) {
+  const x = await open(), bad = []; open_.push(x); x.ctx.setDefaultTimeout(9000); const p = await x.ctx.newPage(); await p.goto(`${site.url}/${file}`); const ui = await x.panel(file, (t) => bad.push(t)); await p.bringToFront();
+  if (!first) await ui.getByRole('button', { name: 'Got it' }).click(); await ui.waitForSelector(first ? '.how' : '.tag-style', { timeout: 20000 });
+  const spot = async (sel, dx = 6, dy = 6) => { await p.evaluate((q) => document.querySelector(q).scrollIntoView({ block: 'center', behavior: 'instant' }), sel); await p.waitForTimeout(150); const r = await p.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.x, b.y]; }, sel); return [r[0] + dx, r[1] + dy]; };
+  const press = async (sel, dx, dy) => { await p.waitForTimeout(200); const at = await spot(sel, dx, dy); await p.mouse.move(...at); await p.waitForTimeout(120); await p.mouse.click(...at); };
+  const select = async (sel, dx, dy) => { await ui.getByRole('button', { name: 'Select element' }).click(); await press(sel, dx, dy); await ui.waitForSelector('.tag h1'); };
+  const get = async (page, button) => { const [d] = await Promise.all([page.waitForEvent('download'), button.click()]), to = path.join(dir, `${Math.random()}-${d.suggestedFilename()}`); await d.saveAs(to); return { name: d.suggestedFilename(), to }; };
+  const library = async () => { const lib = await x.ctx.newPage(); lib.on('pageerror', (e) => bad.push(e.stack)); lib.on('console', (m) => m.type() === 'error' && bad.push(m.text())); await lib.goto(`chrome-extension://${x.id}/library.html`); await lib.waitForSelector('.side'); return lib; };
+  return { x, p, ui, bad, spot, press, select, get, library, name: () => ui.locator('.tag h1').innerText() };
+}
+const names = (zip) => execFileSync('unzip', ['-Z1', zip]).toString().trim().split('\n'), tested = (zip) => assert.match(execFileSync('unzip', ['-t', zip]).toString(), /No errors detected/);
+const inside = (zip, name) => execFileSync('unzip', ['-p', zip, name]).toString();
+
+test('first run explains the tools, once', { timeout: 40000 }, async () => {
+  const s = await start('known.html', { first: true }); assert.equal(await s.ui.locator('.how li').count(), 8); await s.ui.getByRole('button', { name: 'Got it' }).click(); await s.ui.waitForSelector('.tag-style', { timeout: 20000 });
+  await s.ui.reload(); await s.ui.waitForSelector('.tag-style', { timeout: 20000 }); assert.equal(await s.ui.locator('.how').count(), 0); assert.deepEqual(s.bad, []);
+});
+
+test('select an element, then move out, in, to the container and the section', { timeout: 60000 }, async () => {
+  const s = await start('known.html'); await s.select('.card h3', 4, 4); const first = await s.name();
+  for (const [to, want] of [['Section', 'Card grid'], ['Child', 'Card']]) { await s.ui.locator('.move').getByRole('button', { name: to }).click(); await s.ui.waitForFunction((w) => document.querySelector('.tag h1')?.textContent === w, want); }
+  assert.ok(first); assert.equal(await s.ui.locator('.move').getByRole('button', { name: 'Parent' }).isDisabled(), false);
+  const pic = await s.get(s.ui, s.ui.getByRole('button', { name: 'Download picture' })); assert.match(pic.name, /\.png$/); assert.equal((await readFile(pic.to)).subarray(1, 4).toString(), 'PNG');
+  // Taking a whole section straight from the bar on the page.
+  await s.ui.getByRole('button', { name: 'Back', exact: true }).click(); await s.ui.getByRole('button', { name: 'Select element' }).click(); await s.p.waitForTimeout(250); await s.p.evaluate(() => document.querySelector('[data-whatsit]')); await s.p.keyboard.press('Escape'); await s.ui.waitForSelector('.acts-more'); assert.equal(await s.ui.locator('.busy').count(), 0);
+  assert.deepEqual(s.bad, []);
+});
+
+test('focus point reads one pixel and its layers, and is not a selection', { timeout: 40000 }, async () => {
+  const s = await start('known.html'); await s.ui.getByRole('button', { name: 'Focus point' }).click(); await s.press('.hero a, .hero button', 14, 12); await s.ui.waitForSelector('.spot-codes');
+  assert.match(await s.ui.locator('.spot-codes').innerText(), /#e85d04/i); assert.ok(await s.ui.locator('main .row').count() >= 1); assert.equal(await s.ui.locator('footer.save').count(), 0);
+  await s.ui.locator('main .row').first().click(); await s.ui.waitForSelector('.move'); assert.deepEqual(s.bad, []);
+});
+
+test('the motion preview plays the real element and obeys its buttons', { timeout: 40000 }, async () => {
+  const s = await start('known.html'); await s.ui.getByRole('tab', { name: /Motion/ }).click(); await s.ui.locator('.row', { hasText: 'Marquee' }).first().click(); await s.ui.waitForSelector('.player iframe'); await s.ui.waitForTimeout(900);
+  const frame = s.ui.frames().find((f) => f.url().includes('preview.html')), state = () => frame.evaluate(() => document.getAnimations().map((a) => Math.round(a.currentTime))); assert.match(await frame.evaluate(() => document.body.textContent), /Ridge/);
+  const t1 = await state(); await s.ui.waitForTimeout(250); const t2 = await state(); assert.ok(t2[0] > t1[0], `${t1} then ${t2}`);
+  await s.ui.getByRole('button', { name: 'Pause' }).click(); await s.ui.waitForTimeout(120); const t3 = await state(); await s.ui.waitForTimeout(250); assert.deepEqual(await state(), t3);
+  await s.ui.getByRole('button', { name: 'Reset' }).click(); await s.ui.waitForTimeout(120); assert.equal((await state()).length, 0); await s.ui.getByRole('button', { name: 'Replay' }).click(); await s.ui.waitForTimeout(300); assert.ok((await state())[0] < 900);
+  assert.match(await s.ui.locator('.table').innerText(), /18s/); assert.match(await s.ui.locator('main').innerText(), /Explore Similar Motion/);
+  const css = await s.get(s.ui, s.ui.locator('.take-bar').first().getByRole('button', { name: 'Download' })); assert.equal(css.name, 'marquee.css'); assert.match(await readFile(css.to, 'utf8'), /@keyframes/); assert.deepEqual(s.bad, []);
+});
+
+test('record a hover, pause it, save it, and find it after a restart of the page', { timeout: 60000 }, async () => {
+  const s = await start('known.html'), { ui, p } = s; await ui.getByRole('button', { name: 'Record motion' }).click(); assert.match(await ui.locator('.flow').innerText(), /Nothing is recorded until you press Start/);
+  await ui.getByRole('button', { name: 'Choose the element' }).click(); await s.press('.card'); await ui.getByRole('button', { name: 'Start recording' }).waitFor(); await p.mouse.move(2, 2); await p.waitForTimeout(600);
+  assert.equal(await p.evaluate(() => /Recording/.test(document.querySelector('[data-whatsit]')?.shadowRoot?.textContent || '')), false);
+  await ui.getByRole('button', { name: 'Start recording' }).click(); await ui.waitForSelector('.rec-now'); await p.waitForTimeout(600); const at = await s.spot('.card', 60, 40); await p.mouse.move(...at, { steps: 6 }); await p.waitForTimeout(800);
+  await ui.getByRole('button', { name: 'Pause' }).click(); await ui.waitForSelector('.is-paused'); const t = await ui.locator('.rec-time').innerText(); await p.waitForTimeout(1100); assert.equal(await ui.locator('.rec-time').innerText(), t); await ui.getByRole('button', { name: 'Go on' }).click();
+  await p.mouse.move(2, 2, { steps: 4 }); await p.waitForTimeout(700); await ui.getByRole('button', { name: 'Stop' }).click(); await ui.waitForSelector('.tag-recording'); assert.match(await s.name(), /Lift on hover/); assert.match(await ui.locator('.events').innerText(), /Pointer moved onto it[\s\S]*Pointer left it/);
+  const lib = await s.library(); assert.equal(await lib.locator('.card').count(), 0); // not saved, so not there
+  await ui.getByLabel('Name').fill('Card hover'); await ui.getByLabel('Notes').fill('for pricing'); await ui.getByRole('button', { name: 'Save' }).click(); await ui.waitForSelector('.saved');
+  await lib.reload(); await lib.getByRole('link', { name: /My Motion Recordings/ }).click(); await lib.waitForSelector('.rec-list'); const row = await lib.locator('.rec-list tbody tr').first().innerText(); assert.match(row, /Card hover/); assert.match(row, /for pricing/); assert.match(row, /localhost/);
+  await lib.locator('.rec-name').first().click(); await lib.waitForSelector('.player iframe'); await lib.waitForTimeout(700); const frame = lib.frames().find((f) => f.url().includes('preview.html')); assert.ok(await frame.evaluate(() => document.getAnimations().length) > 0);
+  const zip = await s.get(lib, lib.getByRole('button', { name: 'Everything as zip' })); tested(zip.to); const list = names(zip.to); for (const f of ['recording.json', 'replay.html']) assert.ok(list.includes(f), f); const r = JSON.parse(inside(zip.to, 'recording.json')); assert.equal(r.name, 'Card hover'); assert.ok(r.lengthMs > 1000);
+  assert.deepEqual(s.bad, []);
+});
+
+test('an empty recording says so and saves nothing', { timeout: 40000 }, async () => {
+  const s = await start('known.html'); await s.ui.getByRole('button', { name: 'Record motion' }).click(); await s.ui.getByRole('button', { name: 'Choose the element' }).click(); await s.press('footer, .faq'); await s.ui.getByRole('button', { name: 'Start recording' }).waitFor(); await s.p.mouse.move(2, 2); await s.p.waitForTimeout(500);
+  await s.ui.getByRole('button', { name: 'Start recording' }).click(); await s.ui.waitForSelector('.rec-now'); await s.p.waitForTimeout(500); await s.ui.getByRole('button', { name: 'Stop' }).click(); await s.ui.waitForSelector('text=Nothing changed in the last try'); assert.equal(await s.ui.locator('.tag-recording').count(), 0); assert.deepEqual(s.bad, []);
+});
+
+test('reloads a page to measure an entrance', { timeout: 40000 }, async () => {
+  const s = await start('entrance.html'); await s.ui.getByRole('tab', { name: /Motion/ }).click(); await s.ui.locator('.row', { hasText: /Fade up/ }).first().click(); await s.ui.getByRole('button', { name: 'Record it' }).click(); await s.ui.getByRole('button', { name: /Reload the page/ }).click();
+  await s.ui.waitForSelector('.tag-recording', { timeout: 20000 }); assert.match(await s.name(), /Fade up/); assert.match(await s.ui.locator('.table').innerText(), /700ms/); assert.deepEqual(s.bad, []);
+});
+
+test('design pack and full page picture are whole files', { timeout: 60000 }, async () => {
+  const s = await start('known.html'), pack = await s.get(s.ui, s.ui.getByRole('button', { name: 'Download pack' })); tested(pack.to); const list = names(pack.to);
+  for (const f of ['DESIGN.md', 'README.md', 'tokens/design-tokens.json', 'tokens/variables.css', 'tokens/tailwind.config.js']) assert.ok(list.includes(`design-pack/${f}`), f); for (const d of ['components', 'animations', 'assets', 'screenshots']) assert.ok(list.some((n) => n.startsWith(`design-pack/${d}/`)), d);
+  assert.ok(JSON.parse(inside(pack.to, 'design-pack/tokens/design-tokens.json')));
+  await s.ui.getByRole('button', { name: 'Full page' }).click(); await s.ui.waitForSelector('.page-shot img', { timeout: 30000 }); const pic = await s.get(s.ui, s.ui.getByRole('button', { name: 'Download the picture' })), b = await readFile(pic.to), page = await s.p.evaluate(() => [innerWidth, document.documentElement.scrollHeight]); assert.equal(b.readUInt32BE(16), page[0]); assert.ok(Math.abs(b.readUInt32BE(20) - page[1]) <= 2, `${b.readUInt32BE(20)} for ${page[1]}`);
+  assert.deepEqual(s.bad, []);
+});
+
+test('library: folders, notes, search, back up, delete and undo', { timeout: 60000 }, async () => {
+  const s = await start('known.html'), { ui } = s; for (const [sel, name, dx, dy] of [['.card', 'Card', 6, 6], ['.glass', 'Glass card', 60, 20]]) { await s.select(sel, dx, dy); assert.equal(await s.name(), name); await ui.getByRole('button', { name: 'Save', exact: true }).click(); await ui.waitForSelector('.saved'); }
+  const lib = await s.library(), cards = async (n) => { await lib.waitForFunction((k) => document.querySelectorAll('.card').length === k, n); }; await cards(2); const all = () => lib.getByRole('link', { name: /Everything/ }).click();
+  await lib.getByRole('button', { name: 'New folder' }).click(); await lib.keyboard.type('Client work'); await lib.keyboard.press('Enter'); await lib.waitForSelector('nav >> text=Client work');
+  await all(); await lib.locator('.card', { hasText: 'Glass card' }).first().click(); await lib.waitForSelector('.detail-wide'); assert.match(await lib.locator('.item-bar').innerText(), /localhost/); await lib.locator('.item-bar select').selectOption({ label: 'Client work' }); await lib.getByLabel('Note').fill('for the pricing page'); await lib.waitForTimeout(700);
+  await lib.reload(); await lib.waitForSelector('.detail-wide'); assert.equal(await lib.getByLabel('Note').inputValue(), 'for the pricing page');
+  await lib.getByRole('button', { name: 'Rename' }).first().click(); await lib.locator('.item-bar input').fill('Frosted box'); await lib.keyboard.press('Enter'); await lib.waitForSelector('.tag h1 >> text=Frosted box');
+  await lib.locator('nav').getByRole('link', { name: /Client work/ }).click(); await cards(1); await all(); await lib.getByLabel('Search your library').fill('pricing page'); await cards(1); await lib.getByLabel('Search your library').fill(''); await cards(2);
+  await lib.getByRole('link', { name: /Components/ }).click(); await cards(2); await all();
+  const zip = await s.get(lib, lib.getByRole('button', { name: /as zip/ })); tested(zip.to); const file = await s.get(lib, lib.getByRole('button', { name: 'Back up' })); assert.equal(JSON.parse(await readFile(file.to, 'utf8')).items.length, 2);
+  await lib.locator('.card', { hasText: 'Frosted box' }).first().click(); await lib.waitForSelector('.detail-wide'); await lib.locator('.item-bar').getByRole('button', { name: 'Delete' }).click(); await cards(1); await lib.getByRole('button', { name: 'Undo' }).click(); await cards(2); assert.deepEqual(s.bad, []);
+});

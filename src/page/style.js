@@ -9,7 +9,7 @@ const top = (map, n = 40) => [...map].sort((a, b) => b[1].n - a[1].n).slice(0, n
 export function readStyle(css) {
   const els = everything(), W = innerWidth, pageH = document.documentElement.scrollHeight;
   const colours = new Map(), type = new Map(), fams = new Map(), space = new Map(), radii = new Map(), shadows = new Map();
-  const icons = new Map(), images = new Map(), buttons = new Map(), inputs = new Map(), cards = new Map(), looks = [], widths = new Map(), gaps = new Map(), pads = new Map();
+  const icons = new Map(), images = new Map(), buttons = new Map(), inputs = new Map(), cards = new Map(), looks = [], widths = new Map(), gaps = new Map(), pads = new Map(), borders = new Map();
   const colour = (c, role, n) => { if (clear(c)) return; const e = colours.get(c) || { bg: 0, text: 0, head: 0, border: 0, action: 0, icon: 0, uses: 0 }; e[role] += n; e.uses++; colours.set(c, e); };
 
   // The canvas: what you see where nothing else is painted.
@@ -39,6 +39,7 @@ export function readStyle(css) {
     const see = alphaOf(cs.backgroundColor), picture = /^(img|video|canvas)$/.test(el.localName) || /url\(|gradient/.test(cs.backgroundImage);
     colour(cs.backgroundColor, isButton ? 'action' : 'bg', isButton ? 1 : see > 0.9 ? 0 : area * see * 0.1);
     if ((see > 0.9 || picture) && cs.position !== 'fixed' && el !== document.body && el !== document.documentElement && el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) paint(r, picture ? null : cs.backgroundColor);
+    if (px(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' && !clear(cs.borderTopColor)) bump(borders, `${px(cs.borderTopWidth)}|${cs.borderTopStyle}|${cs.borderTopColor}`);
     if (px(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') colour(cs.borderTopColor, 'border', 1);
     else if (px(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== 'none') colour(cs.borderBottomColor, 'border', 1);
 
@@ -80,7 +81,7 @@ export function readStyle(css) {
   return {
     url: location.href, host: location.host.replace(/^www\./, ''), title: document.title.trim(), favicon: iconUrl(), lang: document.documentElement.lang || '',
     description: document.querySelector('meta[name=description]')?.content || document.querySelector('meta[property="og:description"]')?.content || '', brand: document.querySelector('meta[property="og:site_name"]')?.content || '',
-    canvas, colours: [...colours].map(([v, e]) => ({ v, ...e })), type: top(type, 60), families: top(fams, 10), fontFiles: fontFiles(css.fonts, top(fams, 10)), loaded: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')), space: top(space, 40), radii: top(radii, 12), shadows: top(shadows, 10),
+    canvas, colours: [...colours].map(([v, e]) => ({ v, ...e })), type: top(type, 60), families: top(fams, 10), fontFiles: fontFiles(css.fonts, top(fams, 10)), loaded: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')), space: top(space, 40), radii: top(radii, 12), shadows: top(shadows, 10), borders: top(borders, 12),
     looks: looks.sort((a, b) => b.uses - a.uses || b.w * b.h - a.w * a.h).slice(0, 30), icons: top(icons, 120), images: [...images.values()].slice(0, 120), buttons: top(buttons, 6), inputs: top(inputs, 2), cards: top(cards, 4),
     layout: { width: top(widths, 1)[0]?.v || Math.min(W, 1200), section: secGaps[secGaps.length >> 1] || 0, gap: top(gaps, 1)[0]?.v || 0, pad: top(pads, 1)[0]?.v || 0 },
     breakpoints: [...css.breakpoints].filter(([w]) => w > 300 && w < 2400).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([w]) => w).sort((a, b) => a - b), vars: vars.slice(0, 200), sections, missed: css.missed.length, scanned: els.length,

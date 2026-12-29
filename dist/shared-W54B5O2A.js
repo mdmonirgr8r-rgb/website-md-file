@@ -1,1 +1,0 @@
-import{a,b,c,d,e,f,g,h,i,j,k,l}from"./shared-JKQYGQIF.js";export{h as addFolder,b as all,k as exportAll,c as folders,l as importAll,a as onChange,e as patch,g as putBack,f as remove,j as removeFolder,i as renameFolder,d as save};

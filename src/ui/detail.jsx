@@ -1,10 +1,13 @@
 // One thing with its name on it. The panel and the library share this page.
 import { useEffect, useState } from 'preact/hooks';
-import { Button, CopyButton, Icon, Note, Swatch, Tray } from './kit.jsx';
-import { Curve, MotionStage } from './motion-stage.jsx';
+import { Button, CopyButton, Icon, saveFile, saveZip, Swatch, Tray } from './kit.jsx';
+import { MotionView } from './motion-view.jsx';
+import { RecordingView } from './recording-view.jsx';
+import { itemFiles, kebab } from './packs.js';
 import { Take } from './take.jsx';
 import { iconTitle, lookup } from './icons-lookup.js';
 import { motionFacts, spoken } from '../shared/motioncode.js';
+import { proofOf } from '../shared/motionkit.js';
 import { colourName, hex, parseColour } from '../shared/colour.js';
 import { fontInfo } from '../shared/sheet.js';
 
@@ -19,12 +22,17 @@ export const IconArt = ({ i, size = 24 }) => <span class="art" style={{ ...paint
 
 const Row = ({ art, name, note, onClick, side }) => <li><button type="button" class="row" onClick={onClick}>{art}<span class="row-text"><b>{name}</b>{note && <small>{note}</small>}</span>{side && <span class="row-side">{side}</span>}<Icon name="chevron" size={14} /></button></li>;
 
-function MotionFacts({ m }) {
-  const f = motionFacts(m), rows = [['When', f.when], ...f.changes.slice(0, 6).map(([k, a, b]) => [k[0].toUpperCase() + k.slice(1), `${a} to ${b}`]), f.duration && [m.guessTiming ? 'Suggested time' : 'Takes', f.duration], f.delay && ['Waits', f.delay], f.stagger && ['Between items', f.stagger], f.easing && ['Speed', f.feels ? `${f.feels[0].toUpperCase()}${f.feels.slice(1)}` : f.easing], ['Made with', m.source]].filter(Boolean);
-  return <div class="facts"><dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>{f.easing && <figure><Curve easing={m.easing} /><figcaption><code>{m.easing.replace(/^(linear\(.{24}).*/, '$1…)')}</code></figcaption></figure>}</div>;
-}
+// A small sign for what sets a motion off.
+const SIGN = { view: 'eye', load: 'play', hover: 'mouse', press: 'mouse', pointer: 'mouse', loop: 'repeat', scroll: 'scroll', state: 'rotate' };
+export const MotionSign = ({ m }) => <span class="sign" aria-hidden="true"><Icon name={SIGN[m.trigger] || 'play'} size={15} /></span>;
+const WHEN = { view: 'On scroll', load: 'On load', hover: 'On hover', press: 'On press', pointer: 'Near the pointer', loop: 'Loops', scroll: 'Follows scroll', state: 'On change' };
+export const motionLine = (m) => [spoken(m.on) ? `“${m.on.slice(0, 40)}”` : m.wide ? 'The whole page' : m.what || m.on, !m.frames?.length || m.guessTiming ? proofOf(m).label.toLowerCase() : ''].filter(Boolean).join(', ');
+export function MotionRow({ m, open, when, note, plain }) { const f = motionFacts(m); return <li><button type="button" class="row" onClick={() => open(m)}>{!plain && <MotionSign m={m} />}<span class="row-text"><b>{m.name}</b><small>{note ?? `${when ? `${WHEN[m.trigger] || 'On load'}, ` : ''}${motionLine(m)}`}</small></span><span class="row-side">{f.duration && !m.guessTiming && m.trigger !== 'scroll' ? <span>{f.duration}</span> : null}{m.uses > 1 && <small>{m.uses} places</small>}</span><Icon name="chevron" size={14} /></button></li>; }
 
-export function Detail({ item, open, live, side, wide }) {
+const SiteView = ({ item, side, wide, live }) => { const d = item.data; return <div class={`detail${wide ? ' detail-wide' : ''}`}><div class="col"><header class="tag"><span class="hole" aria-hidden="true" /><p class="tag-sure">Website</p><h1>{item.name}</h1>{item.says && <p class="tag-says">{item.says}</p>}</header>{side}{d.colours?.length > 0 && <Tray title="Main colours"><div class="colour-chips">{d.colours.map((c) => <CopyButton key={c} small text={c}><Swatch colour={c} size={14} />{c}</CopyButton>)}</div></Tray>}</div><div class="col"><Tray title={d.whole ? 'Full page picture' : 'Picture of the page'} aside={d.whole ? <span class="count">{d.w} × {d.h}</span> : null} flush>{d.whole && <div class="pad"><Button icon="download" onClick={async () => saveFile(`${kebab(item.host)}-page.${live?.blob ? 'png' : 'webp'}`, live?.blob || await (await fetch(d.src)).blob())}>Download the picture</Button></div>}<div class="page-shot"><img src={d.src || item.thumb} alt={`The page ${item.name}`} /></div></Tray></div></div>; };
+
+export function Detail(props) { const { item } = props; return item.kind === 'motion' ? <MotionView {...props} /> : item.kind === 'recording' ? <RecordingView {...props} /> : item.kind === 'site' ? <SiteView {...props} /> : <Thing {...props} />; }
+function Thing({ item, open, live, side, wide }) {
   const { kind, data } = item, [icon, setIcon] = useState(kind === 'icon' ? data.matches : null), from = { url: item.url, title: item.title, host: item.host };
   useEffect(() => { if (kind !== 'icon' || data.matches) return; let on = true; lookup(data).then((r) => { if (on) { setIcon(r); live?.update?.({ name: iconTitle(data, r), data: { ...data, matches: r } }); } }); return () => { on = false; }; }, [item.data]);
   const looks = kind === 'part' ? data.found || [] : [], motion = kind === 'part' ? data.motion || [] : [], icons = kind === 'part' ? data.icons || [] : [];
@@ -37,13 +45,11 @@ export function Detail({ item, open, live, side, wide }) {
     {item.find && <div class="tag-find"><span>Search for</span><code>{item.find}</code><CopyButton small quiet text={item.find}>Copy</CopyButton></div>}
   </header>;
   const art = <>
-    {kind === 'motion' && data.frames?.length > 0 && <div class="art-box"><MotionStage m={data} big auto /><p>Click the picture to play it again.</p></div>}
     {kind === 'look' && <div class="art-box art-look"><LookSample l={data} big /></div>}
     {kind === 'icon' && <div class="art-box art-icon"><IconArt i={data} size={72} /><IconArt i={data} size={24} /></div>}
     {item.thumb && kind !== 'icon' && <img class="shot" src={item.thumb} alt={`${item.name} on ${item.host}`} />}
   </>;
   const rest = <>
-    {kind === 'motion' && <Tray title="What it does"><MotionFacts m={data} /></Tray>}
     {icons.length > 0 && <Tray title={icons.length > 1 ? 'Icons' : 'Icon'}><div class="icon-grid">{icons.filter((i) => i.markup).map((i) => <button key={i.key} type="button" title="Name this icon" onClick={() => open(asIcon(i, from))}><IconArt i={i} /></button>)}{icons.filter((i) => !i.markup).map((i) => <span key={i.hint} class="chip">{i.hint}</span>)}</div></Tray>}
     {kind === 'icon' && <Tray title="Where it comes from" flush>{!icon ? <p class="wait pad" role="status">Looking through 44,785 free icons</p> : icon.exact.length || icon.close.length ? <ul class="rows still">{(icon.exact.length ? icon.exact : icon.close).slice(0, 5).map((m) => <li key={m.set + m.name}><a class="row" href={m.url} target="_blank" rel="noreferrer"><span class="row-text"><b>{m.set}: {m.name}</b><small>{icon.exact.length ? `The exact same drawing. Licence: ${m.licence}` : `Looks ${m.score}% alike. Licence: ${m.licence}`}</small></span><Icon name="external" size={14} /></a></li>)}</ul> : <p class="pad">No free icon set has this drawing. It was probably made for this site.</p>}</Tray>}
     {kind === 'part' && data.fonts?.length > 0 && <Tray title="Text" flush><ul class="rows still">{data.fonts.map((f, i) => { const info = fontInfo(f.family); return <li key={i}><div class="row"><span class="row-text"><b>{info.name}</b><small>{f.size}px, weight {f.weight}{info.licence === 'licensed' ? `. Paid or private. Free stand-in: ${info.use}` : info.licence === 'free' ? '. Free on Google Fonts' : ''}</small></span><Swatch colour={f.colour} size={16} /></div></li>; })}</ul></Tray>}
@@ -53,9 +59,9 @@ export function Detail({ item, open, live, side, wide }) {
     {side}
   </>;
   const inside = (looks.length > 0 || motion.length > 0) && <Tray title="Also in here" flush><ul class="rows">
-      {motion.map((m, i) => <Row key={`m${i}`} art={<MotionStage m={m} />} name={m.name} note={m.onParent ? (m.trigger === 'loop' ? 'This is why it moves' : 'On the box around it') : spoken(m.on) && m.ref !== data.ref ? `On “${m.on.slice(0, 34)}”` : motionFacts(m).when} side={m.duration && !m.guessTiming && m.trigger !== 'scroll' ? motionFacts(m).duration : ''} onClick={() => open(asMotion(m, from))} />)}
+      {motion.map((m, i) => <MotionRow key={`m${i}`} m={m} open={() => open(asMotion(m, from))} note={m.onParent ? (m.trigger === 'loop' ? 'This is why it moves' : 'On the box around it') : m.ref === data.ref ? WHEN[m.trigger] : undefined} when />)}
       {looks.map((l, i) => <Row key={`l${i}`} art={<LookSample l={l} />} name={l.name} note={l.behind ? 'On the box behind it' : l.why?.[0]} onClick={() => open(asLook(l, from))} />)}
     </ul></Tray>;
-  const take = <Tray title="Take it to"><Take item={item} getFigma={live?.figma} tall={wide} />{live?.record && kind === 'motion' && data.guessTiming && <Note>Want the real timing? <button type="button" class="link" onClick={live.record}>Record it on the page</button></Note>}</Tray>;
+  const take = <Tray title="Code and files"><Take item={item} getFigma={live?.figma} tall={wide} />{(kind !== 'part' || data.lifted) && <div class="all"><Button icon="archive" onClick={async () => saveZip(kebab(item.name), await itemFiles(item))}>Download everything as a zip</Button></div>}</Tray>;
   return wide ? <div class="detail detail-wide"><div class="col">{tag}{art}{inside}{rest}</div><div class="col">{live?.preview}{take}</div></div> : <div class="detail">{tag}{art}{inside}{take}{rest}</div>;
 }

@@ -1,6 +1,6 @@
 // Finds the motion on a page: CSS animations, hover rules, GSAP, Framer, scroll timelines and entrances that wait to play.
 import { explode, stripped } from './css.js';
-import { nameMotion, cssEase } from '../shared/motion.js';
+import { changes, nameMotion, cssEase, readTransform } from '../shared/motion.js';
 import { parseColour } from '../shared/colour.js';
 import { everything, ownText, pathTo, px, refOf, textOf, ours } from './dom.js';
 
@@ -34,10 +34,13 @@ const clippedBy = (el) => { let p = el.parentElement; for (let i = 0; i < 3 && p
 const piecesOf = (el) => { const p = el.parentElement; if (!p || el.children.length > 1) return 0; const same = [...p.children].filter((c) => c.localName === el.localName); return same.length > 2 && same.every((c) => (c.textContent || '').trim().split(/\s+/).length <= 2 && /span|div|i|b/.test(c.localName)) && same.some((c) => c.textContent.trim()) ? same.length : 0; };
 const label = (el) => { const t = textOf(el, 48); return t || el.getAttribute('aria-label') || el.localName; };
 
+const waits = (el) => { for (let p = el, i = 0; p && i < 3; p = p.parentElement, i++) if (/(^|[-_\s])(loader|loading|spinner|preloader|progress)([-_\s]|$)/i.test(`${p.getAttribute('class') || ''} ${p.id}`) || p.getAttribute('role') === 'progressbar' || p.getAttribute('aria-busy') === 'true') return true; return false; };
 function finish(fact, el) {
   const r = el.getBoundingClientRect();
   fact.clipped ??= clippedBy(el); fact.text ??= !!ownText(el);
-  const n = nameMotion(fact);
+  let n = nameMotion(fact);
+  if (fact.trigger === 'loop' && /^(spin|pulse|ping|loop|bounce|blink|float)$/.test(n.id) && waits(el)) n = nameMotion({ ...fact, preset: 'loading', presetWhy: `It repeats forever and the page labels it as a loader.` });
+  if (el instanceof SVGElement) fact.onSvg = true;
   return { ...fact, ...n, iterations: fact.iterations === Infinity ? -1 : fact.iterations, ref: refOf(el), sel: pathTo(el), on: label(el), w: Math.round(r.width), h: Math.round(r.height), top: r.top + scrollY };
 }
 
@@ -88,16 +91,17 @@ export function cssMotion(css, els) {
 
 // Loading placeholders sweep greys. Decorative backgrounds sweep colours.
 const greyOnly = (bg) => { const c = bg.match(/(?:rgba?|hsla?|oklch|color)\([^)]*\)/g) || []; return c.length > 1 && c.every((v) => { const p = parseColour(v); return p && Math.max(p.r, p.g, p.b) - Math.min(p.r, p.g, p.b) < 26; }); };
-export function hoverMotion(css, root = document, limit = 400) {
-  const byEl = new Map();
+export function hoverMotion(css, root = document, limit = 400, press = false) {
+  const byEl = new Map(), state = press ? /:active/ : /:hover/, deep = press ? /:active\s*[^)]*\*/ : /:hover\s*[^)]*\*/;
   for (const { rule, parts } of explode(css)) {
-    const di = parts.findIndex((p) => p.dyn.some((d) => /:hover/.test(d))); if (di < 0) continue;
+    const di = parts.findIndex((p) => p.dyn.some((d) => state.test(d))); if (di < 0) continue;
+    if (press && !/transform|scale|translate|filter|opacity/.test(rule.css)) continue;
     if (rule.conds.some((c) => /max-width|prefers-|hover:\s*none/.test(c))) continue;
     if (/^\s*(--[\w-]+:[^;]*;?\s*)+$/.test(rule.css)) continue;
     let el; const sel = stripped(parts);
     try { el = root === document ? document.querySelector(sel) : root.matches(sel) ? root : root.querySelector(sel); } catch { continue; }
     if (!el || ours(el)) continue;
-    const last = parts[parts.length - 1], pe = last.pe, onChild = di < parts.length - 1 || last.dyn.some((d) => /:hover\s*[^)]*\*/.test(d));
+    const last = parts[parts.length - 1], pe = last.pe, onChild = di < parts.length - 1 || last.dyn.some((d) => deep.test(d));
     let map = byEl.get(el); if (!map) byEl.set(el, map = new Map());
     const k = pe + (onChild ? '>' : ''); const e = map.get(k) || { pe, onChild, css: '', host: di < parts.length - 1 ? stripped(parts, di + 1) : '' };
     e.css += ';' + rule.css; map.set(k, e);
@@ -122,7 +126,8 @@ export function hoverMotion(css, root = document, limit = 400) {
     const d = Math.max(...cs.transitionDuration.split(',').map(ms)), r = el.getBoundingClientRect();
     if (!r.width && !pe && getComputedStyle(el).display === 'none') continue;
     const hostEl = host ? el.closest(host) || el.parentElement : onChild ? el.parentElement : el;
-    out.push(finish({ source: 'Hover rule', trigger: 'hover', frames: [from, to], duration: d, easing: cs.transitionTimingFunction.split(/,\s*(?![^(]*\))/)[0], iterations: 1, onChild, pseudo: pe, isImage: /^(img|picture|video)$/.test(el.localName) || (!!el.querySelector?.(':scope > img') && !el.textContent.trim()), small: r.width < 64, thin: r.height <= 3 }, onChild && hostEl ? hostEl : el));
+    if (press && !Object.keys(to).some((k) => /^(transform|scale|translate|filter|opacity)$/.test(k))) continue;
+    out.push(finish({ source: 'Hover rule', trigger: press ? 'press' : 'hover', ...(press && { preset: 'press', presetWhy: 'It has its own look for the moment you press it.' }), childRef: onChild ? refOf(el) : undefined, frames: [from, to], duration: d, easing: cs.transitionTimingFunction.split(/,\s*(?![^(]*\))/)[0], iterations: 1, onChild, pseudo: pe, isImage: /^(img|picture|video)$/.test(el.localName) || (!!el.querySelector?.(':scope > img') && !el.textContent.trim()), small: r.width < 64, thin: r.height <= 3 }, onChild && hostEl ? hostEl : el));
     if (!d) out[out.length - 1].says += ' It switches at once, without a transition.';
   }
   return group(out, (f) => f.id + JSON.stringify(f.frames[1]) + f.duration + f.onChild);
@@ -192,13 +197,50 @@ export function gsapMotion(list) {
   return found;
 }
 
+// Animations a script started through the browser's own animation engine. Motion and Framer Motion work this way.
+export function webMotion(els) {
+  if (!document.getAnimations) return []; const inside = els && new Set(els), seen = new Map();
+  for (const a of document.getAnimations()) {
+    if (a instanceof CSSAnimation || a instanceof CSSTransition || !a.effect?.getKeyframes) continue; const el = a.effect.target; if (!el || ours(el) || (inside && !inside.has(el))) continue;
+    const time = a.effect.getTiming(), frames = a.effect.getKeyframes().map((k) => { const f = { offset: k.computedOffset }; for (const [p, v] of Object.entries(k)) if (!/^(offset|computedOffset|easing|composite)$/.test(p) && v !== '' && !DROP.test(p)) f[p] = String(v); return f; });
+    if (!frames.length || !Object.keys(frames[frames.length - 1]).some((p) => p !== 'offset') || !(time.duration > 0 || a.timeline !== document.timeline)) continue;
+    const steps = a.effect.getKeyframes(), easing = time.easing !== 'linear' ? time.easing : steps[0]?.easing || 'linear', key = JSON.stringify([frames, time.duration, easing, time.iterations]), e = seen.get(key);
+    if (e) { e.els.push(el); e.delays.push(time.delay); } else seen.set(key, { a, el, els: [el], delays: [time.delay], time, frames, easing });
+  }
+  return [...seen.values()].slice(0, 40).map((g) => {
+    const loop = g.time.iterations === Infinity, scroll = g.a.timeline && g.a.timeline !== document.timeline, d = [...new Set(g.delays)].sort((x, y) => x - y), step = d.length > 1 ? (d[d.length - 1] - d[0]) / (d.length - 1) : 0;
+    const f = finish({ source: 'Web Animations', trigger: scroll ? 'scroll' : loop ? 'loop' : 'load', frames: g.frames, duration: scroll ? 0 : +g.time.duration || 0, delay: Math.max(0, d[0]), easing: g.easing, direction: g.time.direction, iterations: g.time.iterations, stagger: loop ? 0 : step, count: g.els.length, pieces: piecesOf(g.el), pseudo: g.a.effect.pseudoElement || '' }, g.el);
+    return { ...f, uses: g.els.length, refs: g.els.slice(0, 60).map(refOf) };
+  });
+}
+const crossPage = () => { for (const s of document.styleSheets) { try { for (const r of s.cssRules) if (r.constructor.name === 'CSSViewTransitionRule' && !/none/.test(r.navigation || '')) return 'The stylesheet turns on view transitions between pages.'; } catch { /* a stylesheet from another site */ } } return document.querySelector('meta[name="view-transition"]') ? 'The page asks for view transitions.' : document.querySelector('[data-astro-transition-scope]') ? 'The page uses Astro page transitions.' : document.querySelector('[data-barba]') ? 'The page is set up for Barba.js page transitions.' : document.querySelector('#swup, .transition-main') ? 'The page is set up for Swup page transitions.' : ''; };
+
 export function pageMotion(els, world) {
-  const out = [], add = (id, el, why, source) => out.push({ source, trigger: 'scroll', frames: [], iterations: 1, ...nameMotion({ preset: id, presetWhy: why }), ref: refOf(el), sel: pathTo(el), on: label(el), top: el.getBoundingClientRect().top + scrollY, uses: 1 });
+  const out = [], add = (id, el, why, source) => out.push({ source, trigger: { 'custom-cursor': 'pointer', magnetic: 'pointer', 'page-transition': 'load', lottie: 'load' }[id] || 'scroll', frames: [], iterations: 1, ...nameMotion({ preset: id, presetWhy: why }), ref: refOf(el), sel: pathTo(el), on: id === 'smooth-scroll' || id === 'page-transition' ? 'the whole page' : label(el), wide: /smooth|page-/.test(id), w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height), top: el.getBoundingClientRect().top + scrollY, uses: 1 });
+  const cross = crossPage(); if (cross) add('page-transition', document.body, cross, 'Page setup');
   if (world?.lenis || document.documentElement.matches('.lenis, .has-scroll-smooth')) add('smooth-scroll', document.body, world?.lenis ? 'The page runs Lenis.' : 'The page carries a smooth-scroll label.', 'Lenis');
-  let sticky = 0;
+  let sticky = 0, pointer = false; const magnets = [], hidden = getComputedStyle(document.body).cursor === 'none';
   for (const el of els) {
+    const named = `${el.getAttribute('class') || ''} ${el.id} ${el.getAttribute('data-cursor') != null ? 'cursor' : ''}`;
+    if (/magnetic/i.test(named) || el.hasAttribute('data-magnetic')) magnets.push(el);
+    if (!pointer && /cursor|follower/i.test(named) && !/pointer|cursor-(default|pointer|text|grab|move|not|auto|none|help|wait|zoom)/i.test(named)) { const cs = getComputedStyle(el), r = el.getBoundingClientRect(); if (cs.position === 'fixed' && cs.pointerEvents === 'none' && r.width < 260 && r.height < 260) { pointer = true; add('custom-cursor', el, hidden ? 'The page hides the normal cursor and moves this shape instead.' : 'A small fixed shape that ignores clicks is labelled as a cursor.', 'Page setup'); } }
     if (/^(lottie-player|dotlottie-player|dotlottie-wc)$/.test(el.localName) || (el.localName === 'g' && el.parentElement?.localName === 'svg' && /__lottie_element/.test(el.getAttribute('clip-path') || ''))) { const host = el.localName === 'g' ? el.closest('svg').parentElement : el; if (!out.some((o) => o.ref === refOf(host))) add('lottie', host, el.localName === 'g' ? 'The drawing has Lottie markings.' : 'It uses a Lottie player.', 'Lottie'); }
     if (sticky < 4 && el.offsetHeight > innerHeight * 0.6 && el.parentElement && el.parentElement.offsetHeight > el.offsetHeight * 1.5 && getComputedStyle(el).position === 'sticky') { sticky++; add('pin', el, 'It is taller than half the screen and sticks while its parent scrolls past.', 'CSS sticky'); }
+  }
+  if (magnets.length) { add('magnetic', magnets[0], 'The page labels it as magnetic.', 'Page setup'); Object.assign(out[out.length - 1], { uses: magnets.length, refs: magnets.slice(0, 60).map(refOf) }); }
+  return out;
+}
+
+// The same effect with nearly the same numbers is one thing to a reader, so it gets one row.
+const travel = (m) => { const a = readTransform(m.frames?.[0] || {}), z = readTransform(m.frames?.[m.frames.length - 1] || {}); return [a.x - z.x, a.y - z.y, (a.scaleX - z.scaleX) * 100, a.rotate - z.rotate]; };
+const close = (a, b, part, least) => Math.abs(a - b) <= Math.max(least, Math.abs(a) * part);
+export function tidy(list) {
+  const out = [];
+  for (const m of list) {
+    const twin = m.frames?.length && out.find((o) => o.id === m.id && o.trigger === m.trigger && o.source === m.source && !!o.pseudo === !!m.pseudo && !!o.onChild === !!m.onChild && close(o.duration || 0, m.duration || 0, 0.15, 40) && travel(o).every((v, i) => close(v, travel(m)[i], 0.2, 3)) && Object.keys(o.frames[0]).sort().join() === Object.keys(m.frames[0]).sort().join());
+    if (!twin) { out.push(m); continue; }
+    twin.uses = (twin.uses || 1) + (m.uses || 1); twin.refs = [...new Set([...(twin.refs || [twin.ref]), ...(m.refs || [m.ref])])].slice(0, 60);
+    if (!/\s/.test(twin.on || '') && /\s/.test(m.on || '')) Object.assign(twin, { on: m.on, ref: m.ref, sel: m.sel, w: m.w, h: m.h, top: m.top, childRef: m.childRef });
   }
   return out;
 }
@@ -206,7 +248,8 @@ export function pageMotion(els, world) {
 export function scanMotion(css, world, root, again = false) {
   const els = root ? [root, ...root.querySelectorAll('*')] : everything();
   const within = (list) => (root ? list.filter((m) => els.some((e) => refOf(e) === m.ref)) : list);
-  const all = [...cssMotion(css, els), ...within(gsapMotion(world?.gsap)), ...waitingMotion(els), ...(again ? [] : hoverMotion(css, root || document)), ...(root || again ? [] : pageMotion(els, world))];
-  const strength = { 'hover-colour': 3, 'hover-generic': 3, 'hover-fade': 2, 'hover-shadow': 2 };
-  return all.sort((a, b) => (strength[a.id] || (a.trigger === 'hover' ? 1 : 0)) - (strength[b.id] || (b.trigger === 'hover' ? 1 : 0)) || a.top - b.top).slice(0, 60);
+  const all = [...cssMotion(css, els), ...within(gsapMotion(world?.gsap)), ...waitingMotion(els), ...webMotion(root ? els : null), ...(again ? [] : [...hoverMotion(css, root || document), ...hoverMotion(css, root || document, 80, true)]), ...(root || again ? [] : pageMotion(els, world))];
+  const strength = { 'hover-colour': 3, 'hover-generic': 3, 'hover-fade': 2, 'hover-shadow': 2, press: 2 };
+  const real = (m) => !m.frames?.length || m.numbers || m.typed || (changes(m.frames) && (m.duration > 0 || /scroll|hover|press/.test(m.trigger)));
+  return tidy(all.filter(real)).sort((a, b) => (strength[a.id] || (a.trigger === 'hover' ? 1 : 0)) - (strength[b.id] || (b.trigger === 'hover' ? 1 : 0)) || a.top - b.top).slice(0, 60);
 }

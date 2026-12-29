@@ -25,7 +25,9 @@ export const ours = (el) => !!el.closest?.('[data-whatsit]');
 export const rectOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, top: r.top + scrollY }; };
 export const seen = (cs, r) => cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
 export const clear = (c) => !c || c === 'transparent' || /rgba\(\d+, \d+, \d+, 0\)|\/ 0\)$/.test(c);
-export const textOf = (el, n = 80) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, n);
+// Icon fonts put private characters in the text. They show up as empty boxes anywhere else, so they are dropped.
+const readableText = (t) => t.replace(/[\p{Co}\p{Cn}\u200B-\u200F\u2028-\u202E\u2060-\u2064\uFEFF\uFFFC\uFFFD]/gu, '').replace(/\s+/g, ' ').trim();
+export const textOf = (el, n = 80) => readableText(el.innerText || el.textContent || '').slice(0, n);
 export const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').replace(/\s+/g, ' ').trim();
 export const px = (v) => parseFloat(v) || 0;
 export const family = (stack) => (stack || '').split(',')[0].replace(/["']/g, '').trim();

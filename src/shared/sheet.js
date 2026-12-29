@@ -19,7 +19,7 @@ export function fontInfo(f) {
   return { name, licence: 'licensed', use: s ? s[1] : 'Inter', note: `Not on Google Fonts, so it probably needs a licence. ${s ? s[1] : 'Inter'} is a free font with a similar feel.` };
 }
 
-const round = (n, p = 0) => { const k = 10 ** p; return Math.round(n * k) / k || 0; };
+export const round = (n, p = 0) => { const k = 10 ** p; return Math.round(n * k) / k || 0; };
 
 export function makeSheet(raw) {
   const canvas = parseColour(raw.canvas) || { r: 255, g: 255, b: 255, a: 1 };
@@ -78,12 +78,16 @@ export function makeSheet(raw) {
   const spread = (v) => Math.max(0, ...v.split(/,(?![^(]*\))/).map((l) => { const n = l.replace(/[a-z]+\([^)]*\)/, '').match(/-?[\d.]+(?=px)/g) || []; return Math.abs(+n[2] || 0); }));
   const shadows = raw.shadows.slice(0, 5).sort((a, b) => spread(a.v) - spread(b.v)).map((s, i, a) => ({ css: s.v, on: s.on, name: spread(s.v) === 0 ? (a.slice(0, i).some((x) => spread(x.v) === 0) ? 'ring-2' : 'ring') : ['sm', 'md', 'lg', 'xl', '2xl'][i - a.filter((x) => spread(x.v) === 0).length] }));
 
+  // --- lines: one entry per thickness and style, in the colour it wears most
+  const borders = []; for (const b of raw.borders || []) { const [w, style, c] = b.v.split('|'), p = parseColour(c), px = round(+w, 1); if (!p || borders.length > 3 || borders.some((x) => x.px === px && x.style === style)) continue; borders.push({ px, style, colour: hex(p.a < 1 ? over(p, canvas) : p) }); }
+  borders.sort((a, b) => a.px - b.px).forEach((b, i, all) => { b.name = all.length === 1 ? 'default' : ['thin', 'medium', 'thick', 'heavy'][i]; });
+
   // --- motion tokens
   const timed = raw.motion.filter((m) => m.duration && m.trigger !== 'scroll' && m.iterations !== -1).sort((a, b) => a.duration - b.duration);
   const eases = new Map(); for (const m of timed) if (m.easing) eases.set(m.easing, (eases.get(m.easing) || 0) + (m.uses || 1)); const ease = [...eases].sort((a, b) => b[1] - a[1])[0]?.[0];
   const ds = [...new Set(timed.map((m) => Math.round(m.duration / 10) * 10))]; const motionTokens = ds.length ? [['quick', ds[0]], ...(ds.length > 2 ? [['base', ds[ds.length >> 1]]] : []), ...(ds.length > 1 ? [['slow', ds[ds.length - 1]]] : [])].map(([name, d]) => ({ name, duration: d, easing: timed.find((m) => Math.round(m.duration / 10) * 10 === d)?.easing || ease || 'ease' })) : [];
 
-  const sheet = { site: siteName(raw), host: raw.host, url: raw.url, title: raw.title, favicon: raw.favicon, dark, colours: out, onPrimary: out.onPrimary || out.find((c) => c.token === 'on-primary')?.hex, fonts, scale, unit, spacing: steps, radii, shadows, motionTokens, motion: fewer(raw.motion, (m) => m.id + m.trigger, (m) => (/colour|generic|fade|underline|transition/.test(m.id) && m.trigger === 'hover' ? 1 : /generic|loop$|custom/.test(m.id) ? 2 : 3)), looks: fewer(raw.looks, (l) => l.id, (l) => (/gradient$|glow|aurora/.test(l.id) && l.id !== 'text-gradient' ? 5 : 2)), buttons: raw.buttons.map((b) => b.facts).filter((b, i, all) => plainBtn(b) || !all.some(plainBtn)), inputs: raw.inputs.map((b) => b.facts), cards: raw.cards.map((b) => b.facts), layout: raw.layout, breakpoints: raw.breakpoints, sections: raw.sections.map((x) => { if (x.id !== 'section') return x; const m = raw.motion.find((m) => m.id === 'marquee' && m.top >= x.top - 4 && m.top < x.top + x.h && x.h < 420); return m ? { ...x, name: 'Marquee strip' } : x; }), tech: raw.tech, icons: raw.icons, images: raw.images, fontFiles: raw.fontFiles || [], vars: raw.vars, missed: raw.missed, scanned: raw.scanned };
+  const sheet = { site: siteName(raw), host: raw.host, url: raw.url, title: raw.title, favicon: raw.favicon, dark, colours: out, onPrimary: out.onPrimary || out.find((c) => c.token === 'on-primary')?.hex, fonts, scale, unit, spacing: steps, radii, shadows, borders, motionTokens, motion: fewer(raw.motion, (m) => m.id + m.trigger, (m) => (/colour|generic|fade|underline|transition/.test(m.id) && m.trigger === 'hover' ? 1 : /generic|loop$|custom/.test(m.id) ? 2 : 3)), looks: fewer(raw.looks, (l) => l.id, (l) => (/gradient$|glow|aurora/.test(l.id) && l.id !== 'text-gradient' ? 5 : 2)), buttons: raw.buttons.map((b) => b.facts).filter((b, i, all) => plainBtn(b) || !all.some(plainBtn)), inputs: raw.inputs.map((b) => b.facts), cards: raw.cards.map((b) => b.facts), layout: raw.layout, breakpoints: raw.breakpoints, sections: raw.sections.map((x) => { if (x.id !== 'section') return x; const m = raw.motion.find((m) => m.id === 'marquee' && m.top >= x.top - 4 && m.top < x.top + x.h && x.h < 420); return m ? { ...x, name: 'Marquee strip' } : x; }), tech: raw.tech, icons: raw.icons, images: raw.images, fontFiles: raw.fontFiles || [], vars: raw.vars, missed: raw.missed, scanned: raw.scanned };
   sheet.summary = summary(sheet); sheet.rules = rules(sheet);
   return sheet;
 }
@@ -91,7 +95,7 @@ const plainBtn = (b) => (parseColour(b.bg)?.a || 0) > 0.04 || !!b.border || /gra
 // The same effect with slightly different numbers is one entry with a count, not ten entries.
 const fewer = (list, key, max) => { const kept = new Map(), out = []; for (const x of list) { const k = key(x), g = kept.get(k) || []; kept.set(k, g); if (g.length < max(x)) { const y = { ...x }; g.push(y); out.push(y); } else g[g.length - 1].uses = (g[g.length - 1].uses || 1) + (x.uses || 1); } return out; };
 const siteName = (r) => { const b = (r.brand || '').trim(); if (b && b.length < 32) return b; const parts = r.title.split(/\s+[|–—·:-]\s+/); if (/^(localhost|\d+\.\d+)/.test(r.host) || !r.host) return parts[0] || 'This page'; const core = r.host.split('.').slice(-2)[0]; return parts.find((p) => p.replace(/\W/g, '').toLowerCase().includes(core.replace(/\W/g, '')) && p.length < 32) || core.replace(/^./, (c) => c.toUpperCase()); };
-const pick = (s, t) => s.colours.find((c) => c.token === t);
+export const pick = (s, t) => s.colours.find((c) => c.token === t);
 const tight = (s) => (s.scale[0]?.spacing || 0) <= -0.015;
 const a = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 
@@ -121,12 +125,12 @@ function rules(s) {
 
 // ---- Printers ----------------------------------------------------------------------------------
 const q = (v) => JSON.stringify(String(v));
-const stackOf = (f) => (f.licence === 'system' ? f.name : `'${f.use}'`) + (/mono/i.test(f.use) ? ', ui-monospace, monospace' : /serif|newsreader/i.test(f.use) && !/sans/i.test(f.use) ? ', Georgia, serif' : ', system-ui, sans-serif');
-const fontKey = (f) => (f.role === 'Headlines' ? 'display' : /Code/.test(f.role) ? 'mono' : f.role === 'Supporting text' ? 'extra' : 'body');
-const fontFor = (s, name) => s.fonts.find((f) => f.name === name) || s.fonts[0];
-const em = (n) => `${n}em`;
-const onPrimary = (s) => (s.onPrimary && !pick(s, 'on-primary') ? s.onPrimary : null);
-const radiusOf = (r) => (r.px === 9999 ? '9999px' : `${r.px}px`);
+export const stackOf = (f) => (f.licence === 'system' ? f.name : `'${f.use}'`) + (/mono/i.test(f.use) ? ', ui-monospace, monospace' : /serif|newsreader/i.test(f.use) && !/sans/i.test(f.use) ? ', Georgia, serif' : ', system-ui, sans-serif');
+export const fontKey = (f) => (f.role === 'Headlines' ? 'display' : /Code/.test(f.role) ? 'mono' : f.role === 'Supporting text' ? 'extra' : 'body');
+export const fontFor = (s, name) => s.fonts.find((f) => f.name === name) || s.fonts[0];
+export const em = (n) => `${n}em`;
+export const onPrimary = (s) => (s.onPrimary && !pick(s, 'on-primary') ? s.onPrimary : null);
+export const radiusOf = (r) => (r.px === 9999 ? '9999px' : `${r.px}px`);
 
 export function designMd(s, { full = true, motionLimit = 14 } = {}) {
   const p = pick(s, 'primary'), b = s.buttons[0], L = [];
@@ -157,29 +161,6 @@ export function designMd(s, { full = true, motionLimit = 14 } = {}) {
 const hexOf = (c) => { const p = parseColour(c); return p ? (p.a < 0.01 ? 'transparent' : hex(p)) : c; };
 const short = (r) => (parseFloat(r) > 200 || /%/.test(r) ? 'fully round' : r);
 
-export function cssVars(s) {
-  const l = [`/* ${s.site}: ${s.url} */`, ':root {', '  /* Colours */', ...s.colours.map((c) => `  --color-${c.token}: ${c.hex}; /* ${c.name} */`)]; if (onPrimary(s)) l.push(`  --color-on-primary: ${onPrimary(s)};`);
-  l.push('', '  /* Fonts */'); const fk = new Set(); for (const f of s.fonts) { const k = fontKey(f); if (fk.has(k)) continue; fk.add(k); l.push(`  --font-${k}: ${stackOf(f)};${f.licence === 'licensed' ? ` /* stands in for ${f.name} */` : ''}`); }
-  l.push('', '  /* Type scale */'); for (const t of s.scale) l.push(`  --text-${t.name}: ${round(t.size / 16, 4)}rem;`, `  --leading-${t.name}: ${t.line};`, ...(t.spacing ? [`  --tracking-${t.name}: ${em(t.spacing)};`] : []), `  --weight-${t.name}: ${t.weight};`);
-  l.push('', '  /* Spacing */', ...s.spacing.map((v) => `  --space-${v}: ${v}px;`)); if (s.radii.length) l.push('', '  /* Corners */', ...s.radii.map((r) => `  --radius-${r.name}: ${radiusOf(r)};`)); if (s.shadows.length) l.push('', '  /* Shadows */', ...s.shadows.map((x) => `  --shadow-${x.name}: ${x.css};`));
-  if (s.motionTokens.length) l.push('', '  /* Motion */', ...s.motionTokens.flatMap((m) => [`  --duration-${m.name}: ${m.duration}ms;`, `  --ease-${m.name}: ${m.easing};`])); l.push('', '  /* Layout */', `  --content-width: ${s.layout.width}px;`, '}', ''); return l.join('\n');
-}
-export function tailwind(s) {
-  const l = ['@import "tailwindcss";', '', `/* ${s.site}: ${s.url} */`, '@theme {', ...s.colours.map((c) => `  --color-${c.token}: ${c.hex};`)]; if (onPrimary(s)) l.push(`  --color-on-primary: ${onPrimary(s)};`); const fk = new Set();
-  l.push('', ...s.fonts.filter((f) => { const k = fontKey(f); if (fk.has(k)) return false; fk.add(k); return true; }).map((f) => `  --font-${fontKey(f)}: ${stackOf(f)};`), ''); for (const t of s.scale) l.push(`  --text-${t.name}: ${round(t.size / 16, 4)}rem;`, `  --text-${t.name}--line-height: ${t.line};`, ...(t.spacing ? [`  --text-${t.name}--letter-spacing: ${em(t.spacing)};`] : []), `  --text-${t.name}--font-weight: ${t.weight};`);
-  l.push('', `  --spacing: ${s.unit === 5 ? '5px' : '4px'};`, `  --container-page: ${s.layout.width}px;`, '', ...s.radii.map((r) => `  --radius-${r.name}: ${radiusOf(r)};`), '', ...s.shadows.map((x) => `  --shadow-${x.name}: ${x.css};`)); if (s.motionTokens.length) l.push('', ...s.motionTokens.map((m) => `  --ease-${m.name}: ${m.easing};`));
-  l.push('}', ''); const c = s.colours; l.push(`/* Try: <button class="bg-primary ${pick(s, 'on-primary') || onPrimary(s) ? 'text-on-primary ' : ''}${s.radii.some((r) => r.name === 'full' && r.on === 'buttons') ? 'rounded-full' : 'rounded-md'} px-6 py-3">…</button> */`, ''); return c.length ? l.join('\n').replace(/\n{3,}/g, '\n\n') : '';
-}
-export function tokensJson(s) {
-  const colour = (h) => { const c = parseColour(h); return { colorSpace: 'srgb', components: [c.r, c.g, c.b].map((v) => round(v / 255, 4)), ...(c.a < 1 && { alpha: round(c.a, 3) }), hex: h.slice(0, 7) }; }, px = (v) => ({ value: v, unit: 'px' });
-  const o = { $description: `${s.site}, read from ${s.url}`, color: { $type: 'color' }, font: { $type: 'fontFamily' }, typography: { $type: 'typography' }, space: { $type: 'dimension' }, radius: { $type: 'dimension' } };
-  for (const c of s.colours) o.color[c.token] = { $value: colour(c.hex), $description: `${c.name}. ${c.role}.` }; if (onPrimary(s)) o.color['on-primary'] = { $value: colour(onPrimary(s)) }; for (const f of s.fonts) o.font[fontKey(f)] ??= { $value: [f.use, 'system-ui', 'sans-serif'], $description: f.licence === 'licensed' ? `Stands in for ${f.name}` : f.name };
-  for (const t of s.scale) o.typography[t.name] = { $value: { fontFamily: [fontFor(s, t.font)?.use || t.font], fontSize: px(round(t.size, 1)), fontWeight: t.weight, lineHeight: t.line, letterSpacing: px(round(t.spacing * t.size, 2)) } };
-  for (const v of s.spacing) o.space[v] = { $value: px(v) }; for (const r of s.radii) o.radius[r.name] = { $value: px(r.px) };
-  if (s.motionTokens.length) { o.duration = { $type: 'duration' }; for (const m of s.motionTokens) o.duration[m.name] = { $value: { value: m.duration, unit: 'ms' } }; const curves = s.motionTokens.map((m) => [m.name, m.easing.match(/cubic-bezier\(([^)]+)\)/)?.[1].split(',').map(Number) || { ease: [0.25, 0.1, 0.25, 1], linear: [0, 0, 1, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1] }[m.easing]]).filter((c) => c[1]); if (curves.length) { o.easing = { $type: 'cubicBezier' }; for (const [n, v] of curves) o.easing[n] = { $value: v }; } }
-  return JSON.stringify(o, null, 2) + '\n';
-}
 export function stylePrompt(s) {
   return `Build the page I describe below in this visual style. Use my content, not the content of the site the style came from.\n\n${s.summary}\n\nColours\n${s.colours.map((c) => `- ${c.token}: ${c.hex} (${c.role.toLowerCase()})`).join('\n')}${onPrimary(s) ? `\n- on-primary: ${onPrimary(s)} (text on main buttons)` : ''}\n\nType\n${s.scale.map((t) => `- ${t.name}: ${fontFor(s, t.font)?.use || t.font}, ${round(t.size)}px, weight ${t.weight}, line height ${t.line}${t.spacing ? `, letter spacing ${t.spacing}em` : ''}`).join('\n')}\n\nShape and space\n- Content width ${s.layout.width}px, ${s.unit}px spacing step${s.layout.section ? `, about ${s.layout.section}px above and below each section` : ''}\n- Corners: ${s.radii.map((r) => `${r.px === 9999 ? 'fully round' : r.px + 'px'}${r.on ? ` on ${r.on}` : ''}`).join(', ') || 'square'}\n- Shadows: ${s.shadows.length ? s.shadows.slice(0, 3).map((x) => x.css).join(' | ') : 'none'}\n${s.motion.length ? `\nMotion\n${s.motion.slice(0, 8).map((m) => { const f = motionFacts(m); return `- ${m.name}: ${f.when.toLowerCase()}${f.duration && !m.guessTiming ? `, ${f.duration}, ${m.easing}` : ''}`; }).join('\n')}\n- Respect prefers-reduced-motion.\n` : ''}\nRules\n${[...s.rules.yes, ...s.rules.no].map((x) => `- ${x}`).join('\n')}\n\nWhat I want built:\n[describe your page here]\n`;
 }
-export const STYLE_FORMATS = [['design', 'DESIGN.md', 'DESIGN.md', (s, o) => designMd(s, o)], ['tailwind', 'Tailwind v4', 'theme.css', tailwind], ['css', 'CSS variables', 'tokens.css', cssVars], ['json', 'Design tokens', 'tokens.json', tokensJson], ['prompt', 'AI prompt', 'prompt.txt', stylePrompt]];

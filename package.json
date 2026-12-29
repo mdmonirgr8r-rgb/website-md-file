@@ -1,6 +1,6 @@
 {
   "name": "whatsit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Chrome extension: point at anything on a website, learn what it is called, take it to your own site.",
@@ -9,7 +9,7 @@
     "build": "node scripts/build.mjs",
     "site": "node scripts/site.mjs",
     "test": "node --test test/unit.test.mjs",
-    "test:e2e": "node --test --test-concurrency=1 test/e2e.mjs"
+    "test:e2e": "node --test --test-concurrency=2 test/e2e.mjs test/flow.mjs"
   },
   "dependencies": {
     "preact": "^10.24.0"

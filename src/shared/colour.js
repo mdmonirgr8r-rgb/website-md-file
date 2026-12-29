@@ -1,6 +1,18 @@
 // Small colour kit: parse, compare, name.
+// Chrome reports lch(), hsl() and display-p3 colours as they were written, so each has to be understood.
+const NAMED = { transparent: [0, 0, 0, 0], black: [0, 0, 0, 1], white: [255, 255, 255, 1], red: [255, 0, 0, 1], currentcolor: [0, 0, 0, 1] };
+const alpha = (v) => (v == null || v === 'none' ? 1 : v.endsWith('%') ? parseFloat(v) / 100 : parseFloat(v)), turn = (v) => (parseFloat(v) || 0) * (/turn/.test(v) ? 360 : /grad/.test(v) ? 0.9 : /rad/.test(v) ? 180 / Math.PI : 1);
 export function parseColour(text) {
-  if (!text) return null;
+  if (!text) return null; text = String(text).trim();
+  if (NAMED[text.toLowerCase()]) { const [r, g, b, a] = NAMED[text.toLowerCase()]; return { r, g, b, a }; }
+  const more = text.match(/^(lch|hsla?|hwb|color)\((?:display-p3\s+)?([^)]+)\)$/i);
+  if (more && !/^color\(srgb/i.test(text)) {
+    const [fn, v] = [more[1].toLowerCase(), more[2].split(/[\s,/]+/).filter(Boolean)], n = v.map((x) => parseFloat(x) || 0), a = alpha(v[3]);
+    if (fn === 'lch') { const h = (turn(v[2]) * Math.PI) / 180, c = parseColour(`lab(${n[0]} ${n[1] * Math.cos(h)} ${n[1] * Math.sin(h)})`); return { ...c, a }; }
+    if (fn[0] === 'h') { const h = turn(v[0]), k = (i) => (i + h / 30) % 12, f = (S, L) => [0, 8, 4].map((i) => L - S * Math.min(L, 1 - L) * Math.max(-1, Math.min(k(i) - 3, 9 - k(i), 1))), [r, g, b] = fn === 'hwb' ? f(1, 0.5).map((x) => x * Math.max(0, 1 - (n[1] + n[2]) / 100) + n[1] / 100) : f(n[1] / 100, n[2] / 100); return { r: r * 255, g: g * 255, b: b * 255, a }; }
+    if (/^color\(display-p3/i.test(text)) { const lin = (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4), out = (x) => 255 * Math.min(1, Math.max(0, x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)), [r, g, b] = n.slice(0, 3).map((x, i) => lin(v[i].endsWith('%') ? x / 100 : x)); return { r: out(1.2249402 * r - 0.2249402 * g), g: out(-0.0420570 * r + 1.0420570 * g), b: out(-0.0196376 * r - 0.0786361 * g + 1.0982735 * b), a }; }
+    return null;
+  }
   let m = text.match(/^#([0-9a-f]{3,8})$/i);
   if (m) {
     let h = m[1]; if (h.length < 6) h = [...h].map((c) => c + c).join('');
@@ -69,3 +81,11 @@ export function colourName(c, taken = new Set()) {
   return best ? best.n : hueWord(c);
 }
 export const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// The two other ways people write a colour.
+const fine = (n) => Math.round(n * 1000) / 1000;
+export const rgbText = (c) => `rgb(${Math.round(c.r)} ${Math.round(c.g)} ${Math.round(c.b)}${c.a < 1 ? ` / ${fine(c.a)}` : ''})`;
+export function hslText({ r, g, b, a = 1 }) {
+  const [R, G, B] = [r, g, b].map((v) => v / 255), max = Math.max(R, G, B), min = Math.min(R, G, B), d = max - min, l = (max + min) / 2, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  const h = !d ? 0 : max === R ? ((G - B) / d + 6) % 6 : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
+  return `hsl(${Math.round(h * 60) % 360} ${Math.round(s * 100)}% ${Math.round(l * 100)}%${a < 1 ? ` / ${fine(a)}` : ''})`;
+}

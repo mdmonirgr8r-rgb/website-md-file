@@ -18,28 +18,40 @@ You need Chrome 120 or newer. Chrome does not allow any extension to run on its 
 ## Use it
 
 1. Open any website and click the Whatsit icon. A panel opens beside the page and reads its style.
-2. Press **Point at anything** (or `Alt+Shift+W`, or right-click and choose **What is this called?**), then click what you like. The arrow keys move to the box around it or inside it.
-3. Pick where it is going and copy.
+2. Press **Select element** (or `Alt+Shift+W`, or right-click and choose **What is this called?**), then click what you like. The bar on the page switches to its container or the whole section. **Exit** or `Esc` stops it.
+3. Pick a format, then copy it or download the file.
 4. Press **Save** and choose a folder.
 
-If an animation is hidden inside the site's own JavaScript, press **Record motion**, click the thing and make it move. Whatsit watches it and works out the name, the length and the easing.
+| Tool | What it is for |
+|---|---|
+| **Select element** | Takes a component, its container or a whole section, with its code, styles and motion |
+| **Focus point** | Reads one exact pixel: its colour and every layer under it. It does not select a component |
+| **Record motion** | Measures an element while you hover, click or scroll. Nothing is recorded until you press Start. You can pause, go on, stop, then save or discard it |
+| **Full page** | One picture of the whole page |
+| **Search motion** | Finds an animation by name, look or behaviour, on this page and in the list of known motions, then links to searches on other sites |
 
 ## What you get
 
 | | |
 |---|---|
-| **Names** | 149 parts, gradients, effects, image treatments and animations, each with its other names, a search term and the reason it was chosen |
+| **Names** | Over 150 parts, gradients, effects, image treatments and animations, each with its other names, a search term and the reason it was chosen |
 | **Icons** | The exact name and library for 44,785 icons from Lucide, Tabler, Phosphor, Material, Font Awesome, Simple Icons and others |
-| **Whole style** | `DESIGN.md`, Tailwind v4, CSS variables, design tokens (JSON) or a prompt |
+| **Whole style** | `DESIGN.md`, a prompt, a style guide and a palette (HEX, RGB, HSL). CSS and SCSS variables, component styles, Tailwind v3 and v4, JSON tokens. Starters for React, Next.js and plain HTML. Files for Figma variables, Tokens Studio, Webflow, Framer, WordPress, Shopify and Wix, each with the steps to import it |
+| **Design pack** | One zip with `tokens/`, `components/`, `animations/`, `assets/`, `screenshots/`, `DESIGN.md` and `README.md` |
 | **A single part** | AI prompt, HTML, React, Webflow, Framer, Shopify, WordPress, Wix or Figma |
-| **An animation** | AI prompt, CSS, GSAP, React, Webflow, Framer, Shopify, WordPress or Wix, with the real timing where it can be read |
-| **Library** | Folders, notes, tags, search, a live preview at desktop and phone width, backup and restore |
+| **An animation** | A preview that plays the real element, with pause, replay, reset and a slider. What sets it off, its timing, easing and distance, and how sure Whatsit is. CSS, JavaScript, React, Framer Motion, GSAP, a full HTML page, five site builders and an AI prompt |
+| **Library** | Websites, sections, components, animations, My Motion Recordings and design systems. Folders, notes, search, rename, zip downloads, backup and restore |
 
 `DESIGN.md` follows [Google's open format](https://github.com/google-labs-code/design.md) and is checked with Google's own linter.
 
 ## Limits
 
 - Canvas, WebGL, Lottie and video content is not copied. You get the box around it.
+- A motion is marked **Read from the site**, **Measured**, **Partly inferred** or **Standard version**. Only the first is the site's own value.
+- When an element is too large to copy, the preview plays on a picture of it. When it is hidden, a plain shape shows the values. The panel says which one you see.
+- A recording measures the element on every frame, but Chrome allows only about two pictures a second.
+- Figma imports the variables file without a plugin: colours, sizes, fonts, durations and numbers. Text styles, shadows and gradients need the Tokens Studio file and its plugin.
+- Links to other sites are searches. Whatsit does not check what they return.
 - Hover and scroll motion travels with a copied part. Click behaviour does not: a menu, tab or slider arrives in the state you saw it in.
 - Licensed fonts are never copied. Whatsit names the font and puts the closest free Google font in its place.
 - Webflow: the code goes in a Code Embed, which needs a paid plan and holds 50,000 characters. It does not turn into native Webflow elements.

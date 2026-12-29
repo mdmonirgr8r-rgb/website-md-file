@@ -5,11 +5,13 @@ const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0;
 const round = (n, p = 2) => { const k = 10 ** p; return Math.round(n * k) / k || 0; };
 
 // Understands both "translateY(24px) scale(.9)" and "matrix(...)", plus the separate translate/scale/rotate properties.
+// "calc(-100% - 40px)" counts as -100%, "calc(7 * 0.9px)" as 6.3px.
+const calc = (s) => (/calc\(/.test(s) ? s.replace(/calc\(([^()]*)\)/g, (all, x) => { const pct = x.match(/-?[\d.]+%/); if (pct && !/[*/]/.test(x)) return pct[0]; const m = x.match(/^\s*(-?[\d.]+)\s*\*\s*(-?[\d.]+)(px|%|r?em|v[wh])?\s*$/) || x.match(/^\s*(-?[\d.]+)(?:px|%)?\s*\*\s*(-?[\d.]+)(px|%)?\s*$/); return m ? `${m[1] * m[2]}${m[3] || 'px'}` : all; }) : s);
 export function readTransform(frame) {
   const t = { x: 0, y: 0, z: 0, scaleX: 1, scaleY: 1, rotate: 0, rotateX: 0, rotateY: 0, skew: 0, unit: 'px', unitX: 'px' };
   const put = (axis, v) => { t[axis] += num(v); if (/%$/.test(v)) t[axis === 'x' ? 'unitX' : 'unit'] = '%'; };
   const angle = (v) => num(v) * (/turn/.test(v) ? 360 : /rad/.test(v) ? 180 / Math.PI : 1);
-  for (const [, fn, raw] of (frame.transform && frame.transform !== 'none' ? frame.transform : '').matchAll(/([a-zA-Z0-9]+)\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)) {
+  for (const [, fn, raw] of (frame.transform && frame.transform !== 'none' ? calc(String(frame.transform)) : '').matchAll(/([a-zA-Z0-9]+)\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)) {
     const a = raw.split(/\s*,\s*/).map((s) => s.trim());
     if (fn === 'translate') { put('x', a[0]); put('y', a[1] || '0'); }
     else if (fn === 'translateX') put('x', a[0]);
@@ -26,13 +28,22 @@ export function readTransform(frame) {
     else if (fn === 'matrix') { const [p, q, r, s, e, f] = a.map(num); t.x += e; t.y += f; t.scaleX *= Math.hypot(p, q); t.scaleY *= Math.hypot(r, s) * Math.sign(p * s - q * r || 1); t.rotate += Math.atan2(q, p) * 180 / Math.PI; }
     else if (fn === 'matrix3d') { const m = a.map(num); t.x += m[12]; t.y += m[13]; t.z += m[14]; const sx = Math.hypot(m[0], m[1], m[2]), sy = Math.hypot(m[4], m[5], m[6]); t.scaleX *= sx; t.scaleY *= sy; t.rotateY += Math.asin(Math.max(-1, Math.min(1, -m[2] / (sx || 1)))) * 180 / Math.PI; t.rotateX += Math.atan2(m[6], m[10]) * 180 / Math.PI; t.rotate += Math.atan2(m[1], m[0]) * 180 / Math.PI; }
   }
-  if (frame.translate && frame.translate !== 'none') { const a = frame.translate.split(/\s+/); put('x', a[0]); put('y', a[1] || '0'); }
+  if (frame.translate && frame.translate !== 'none') { const a = calc(String(frame.translate)).split(/\s+/); put('x', a[0]); put('y', a[1] || '0'); }
   if (frame.scale && frame.scale !== 'none') { const a = String(frame.scale).split(/\s+/); t.scaleX *= /%/.test(a[0]) ? num(a[0]) / 100 : num(a[0]); t.scaleY *= a[1] ? (/%/.test(a[1]) ? num(a[1]) / 100 : num(a[1])) : /%/.test(a[0]) ? num(a[0]) / 100 : num(a[0]); }
   if (frame.rotate && frame.rotate !== 'none') t.rotate += angle(String(frame.rotate).split(/\s+/).pop());
   return t;
 }
 const blurOf = (f) => num((f.filter || '').match(/blur\(([\d.]+)/)?.[1]);
 const show = (n, unit) => `${round(n, 1)}${unit}`;
+
+// Does anything change at all? Sites set values with animation tools too, and that is not motion.
+const REST = { opacity: '1', filter: 'none', clipPath: 'none' }, plain = (k, v) => (v == null ? REST[k] ?? '' : /^blur\(0(px)?\)$/.test(v) ? 'none' : String(v).replace(/\s+/g, ' '));
+export function changes(frames) {
+  if (!frames || frames.length < 2) return false; const t = frames.map(readTransform);
+  if (Object.keys(t[0]).some((k) => typeof t[0][k] === 'number' && Math.max(...t.map((x) => x[k])) - Math.min(...t.map((x) => x[k])) > (/scale/.test(k) ? 0.002 : 0.4))) return true;
+  const keys = [...new Set(frames.flatMap(Object.keys))].filter((k) => !/^(offset|easing|composite|transform|translate|scale|rotate)$/.test(k));
+  return keys.some((k) => new Set(frames.map((f) => plain(k, f[k]))).size > 1);
+}
 
 // ---- Naming ------------------------------------------------------------------------------------
 // fact: { frames, trigger, iterations, direction, easing, duration, delay, count, stagger, text, clipped, svgStroke, ... }
@@ -88,6 +99,7 @@ export function nameMotion(f) {
       return answer('marquee');
     }
     if (Math.abs(dy) >= 100 || (Z.unit === '%' && Math.abs(dy) >= 20 && !/alternate/.test(f.direction || ''))) { why.push('It slides along the vertical axis, then starts again.'); return { ...answer('marquee'), name: 'Vertical marquee' }; }
+    if (span('rotateX') >= 170 || span('rotateY') >= 170) { why.push('It turns in 3D.'); return { ...answer('spin'), name: '3D spin' }; }
     if (Math.abs(Z.rotate - A.rotate) >= 300 || span('rotate') >= 300) {
       if (span('x') > 1 || Math.abs(A.x) + Math.abs(A.y) > 8) { why.push('It turns while held away from the centre.'); return answer('orbit'); }
       why.push('It makes a full turn.'); return answer('spin');
@@ -107,6 +119,10 @@ export function nameMotion(f) {
   if (has('strokeDashoffset')) { why.push('The dash offset of the line runs to zero.'); return answer('line-draw'); }
   if (all.length > 3 && span('x') > 2 && span('x') < 40 && Math.abs(dx) < 2 && all.filter((t, i) => i && Math.sign(t.x - all[i - 1].x) !== Math.sign((all[i + 1] || t).x - t.x)).length > 2) { why.push('It changes direction several times within a few pixels.'); return answer('shake'); }
 
+  const leaves = o0 > 0.8 && o1 < 0.3;
+  if (leaves) { why.push(`Opacity goes from ${round(o0)} to ${round(o1)}.`); if (Math.abs(dy) > 1 || Math.abs(dx) > 1) { why.push(`It moves ${show(Math.max(Math.abs(dx), Math.abs(dy)), Z.unit)} while it leaves.`); return answer('slide-out'); } return answer('fade-out'); }
+  const tops = frames.map((x) => (x.opacity != null ? num(x.opacity) : 1));
+  if (o0 < 0.3 && o1 < 0.3 && Math.max(...tops) > 0.8) { why.push('Opacity rises, holds and falls again.'); return answer('fade-through'); }
   const appears = o0 < 0.6 && o1 > 0.8;
   if (appears) why.push(`Opacity goes from ${round(o0)} to ${round(o1)}.`);
   const over = Math.max(...all.map((t) => t.scaleX)) > Z.scaleX + 0.015 && A.scaleX < Z.scaleX;
@@ -114,17 +130,27 @@ export function nameMotion(f) {
 
   if (f.pieces > 2) {
     why.push(`The text is cut into ${f.pieces} separate pieces.`);
-    if (!appears && f.clipped && Math.abs(dy) > 0) { why.push('Each piece slides out from behind a hidden edge.'); return answer('text-mask'); }
+    if (!appears && f.clipped && Math.abs(dy) > 0) {
+      if (Math.abs(Z.y) > 1) { const rest = Math.abs(A.y) < 1; why.push(rest ? 'Each piece leaves behind a hidden edge.' : 'Each piece passes by and does not stop in view.'); return answer(rest ? 'slide-out' : 'shift', rest ? 'sure' : 'likely'); }
+      why.push('Each piece slides out from behind a hidden edge.'); return answer('text-mask');
+    }
     return answer('text-split');
   }
   if (has('clipPath') || has('webkitClipPath')) { why.push('The clip-path opens from an edge.'); return answer('clip-reveal'); }
   if (Math.abs(A.rotateX - Z.rotateX) > 8 || Math.abs(A.rotateY - Z.rotateY) > 8) { why.push('It turns around the X or Y axis.'); return answer('flip-in'); }
   if (blurOf(a) - blurOf(z) > 1.5) { why.push(`Blur goes from ${blurOf(a)}px to ${blurOf(z)}px.`); return answer('blur-in'); }
+  // It ends somewhere other than its normal place, so this is not an entrance.
+  const off = Math.max(Math.abs(Z.x), Math.abs(Z.y)), far = Math.max(Math.abs(dx), Math.abs(dy));
+  if (!appears && far > 1 && off > 1) {
+    const side = Math.abs(dy) >= Math.abs(dx), unit = side ? (Z.unit === '%' ? Z.unit : A.unit) : Z.unitX === '%' ? Z.unitX : A.unitX, away = Math.max(Math.abs(A.x), Math.abs(A.y)) < 1 && f.clipped && far >= (unit === '%' ? 60 : 80);
+    why.push(`It moves ${show(far, unit)} ${side ? (dy > 0 ? 'up' : 'down') : dx > 0 ? 'to the left' : 'to the right'} and stays there.`); if (away) why.push('The edge of its container hides it at the end.');
+    return answer(away ? 'slide-out' : 'shift', away ? 'sure' : 'likely');
+  }
   if (Math.abs(dy) > 1 && Math.abs(dy) >= Math.abs(dx)) {
     why.push(`It moves ${show(Math.abs(dy), A.unit)} ${dy > 0 ? 'up' : 'down'} into place.`);
     if (ds < -0.02) why.push(`It also grows from ${round(A.scaleX)} to ${round(Z.scaleX)}.`);
     if (!appears && f.clipped && f.text) { why.push('The edge of its container hides it at the start.'); return answer('text-mask'); }
-    return answer(appears ? (dy > 0 ? 'fade-up' : 'fade-down') : dy > 0 ? 'slide-up' : 'fade-down', appears ? 'sure' : 'likely');
+    return answer(appears ? (dy > 0 ? 'fade-up' : 'fade-down') : dy > 0 ? 'slide-up' : 'slide-down');
   }
   if (Math.abs(dx) > 1) { why.push(`It moves ${show(Math.abs(dx), A.unitX)} ${dx > 0 ? 'to the left' : 'to the right'} into place.`); return answer(dx > 0 ? 'slide-in-right' : 'slide-in-left'); }
   if (Math.abs(ds) > 0.005) {
@@ -163,6 +189,8 @@ function nameHover(f, why, answer) {
   return answer('hover-generic', 'likely');
 }
 
+// Does it pass its final place before it settles?
+export const isSpring = (m) => !!m.overshoot || overshoots(m.easing) || /linear\([^)]*1\.0[1-9]/.test(m.easing || '');
 const bez = (e) => (e || '').match(/cubic-bezier\(([^)]+)\)/)?.[1].split(',').map(Number);
 const overshoots = (e) => { const b = bez(e); return !!b && (b[1] > 1.05 || b[3] > 1.05); };
 

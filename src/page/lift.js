@@ -38,7 +38,9 @@ const pictureOf = (el) => {
 };
 const abs = (u) => { if (/^\s*javascript:/i.test(u)) return '#'; try { return new URL(u, document.baseURI).href; } catch { return u; } };
 
-export function lift(root, css, name = 'section', motions = []) {
+// A label that fits on one line stays on one line, also when another font stands in.
+const oneLine = (el) => { const r = document.createRange(); r.selectNodeContents(el); const b = [...r.getClientRects()].filter((x) => x.width > 1 && x.height > 6); return !!el.textContent.trim() && b.length > 0 && Math.max(...b.map((x) => x.top)) < Math.min(...b.map((x) => x.bottom)); };
+export function lift(root, css, name = 'section', motions = [], marks = null) {
   const warnings = [];
   // Motion that JavaScript runs on the page. CSS animations and hover rules travel with the CSS below.
   const hooks = [], hookOf = new Map();
@@ -146,7 +148,8 @@ export function lift(root, css, name = 'section', motions = []) {
   const rect = root.getBoundingClientRect();
   const after = [];
   if (/absolute|fixed|sticky/.test(rootCs.position)) after.push('position: relative; inset: auto');
-  if (rect.width < innerWidth - 24) after.push(`width: 100%; max-width: ${Math.round(rect.width)}px; margin-inline: auto`);
+  if (rect.width < innerWidth - 24) after.push(`width: 100%; max-width: ${Math.ceil(rect.width)}px; margin-inline: auto`);
+  if (/^(a|button|label|span)$/.test(root.localName) && rect.width < 420 && oneLine(root)) after.push('white-space: nowrap');
 
   // An entrance animation that has not played yet leaves opacity:0 behind. Copy the finished look.
   // Something laid on top of its neighbours and hidden is a hover or open state, so it stays hidden.
@@ -279,6 +282,7 @@ export function lift(root, css, name = 'section', motions = []) {
     const attrs = {}; let tag = el.localName;
     if (classOf.has(el)) attrs.class = classOf.get(el);
     if (hookOf.has(el)) attrs['data-motion'] = hookOf.get(el);
+    if (marks?.has(el)) attrs['data-el'] = String(marks.get(el));
     if (el instanceof SVGElement) {
       for (const a of el.attributes) if (!/^(class|style|data-|on|id$|xmlns)/.test(a.name)) attrs[a.name] = a.value;
       if (el.id && ids.has(el.id)) attrs.id = el.id;
@@ -312,7 +316,7 @@ export function lift(root, css, name = 'section', motions = []) {
     name, tree, warnings, families, motions: hooks,
     css: live.map(({ selector, conds, css: c }) => ({ selector, conds, css: c })),
     frames, registered,
-    size: [Math.round(rect.width), Math.round(rect.height)],
+    size: [Math.ceil(rect.width), Math.ceil(rect.height)], view: [innerWidth, innerHeight],
     count: els.length,
   };
 }

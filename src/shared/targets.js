@@ -1,7 +1,8 @@
 // "Take it to…": one saved thing, printed for the place it is going, with the steps to put it there.
 import { esc, escAttr, fillSlots, pascal, printCss, printHtml, printJsx, slots, splitDecls, withPlaceholders } from './markup.js';
-import { motionClass, motionCss, motionFacts, motionGsap, motionJs, motionReact } from './motioncode.js';
+import { motionClass, motionCss, motionFacts, motionGsap, motionJs, motionReact, motionReactPlain, motionVanilla, RECIPES } from './motioncode.js';
 import { readTransform } from './motion.js';
+import { categoriesOf, proofOf } from './motionkit.js';
 import { fontInfo } from './sheet.js';
 
 export const TARGETS = [['prompt', 'AI prompt'], ['html', 'HTML'], ['react', 'React'], ['webflow', 'Webflow'], ['framer', 'Framer'], ['shopify', 'Shopify'], ['wordpress', 'WordPress'], ['wix', 'Wix'], ['figma', 'Figma']];
@@ -105,29 +106,82 @@ const settings = (m) => {
   if (f.opacity != null && +f.opacity !== 1) out.push(`Opacity ${f.opacity}`); if (a.x) out.push(`Offset X ${px(a.x, a.unitX)}`); if (a.y) out.push(`Offset Y ${px(a.y, a.unit)}`); if (Math.abs(a.scaleX - 1) > 0.001) out.push(`Scale ${Math.round(a.scaleX * 100) / 100}`); if (a.rotate) out.push(`Rotate ${Math.round(a.rotate)}°`); const b = f.filter?.match(/blur\(([\d.]+)px/); if (b && +b[1]) out.push(`Blur ${b[1]}px`); return out;
 };
 const goal = (m) => settings({ frames: [m.frames?.[m.frames.length - 1] || {}] });
-export function motionPrompt(m) {
-  const f = motionFacts(m);
-  return `Add this animation to my site.\n\nName: ${m.name}${m.aka?.length ? ` (also called ${m.aka.join(', ')})` : ''}\nWhat it does: ${m.says}\nWhen: ${f.when}\n${f.changes.length ? `Changes:\n${f.changes.map(([k, a, b]) => `- ${k}: ${a} to ${b}`).join('\n')}\n` : ''}${f.duration ? `Duration: ${f.duration}${m.guessTiming ? ' (my estimate, adjust by eye)' : ''}\n` : ''}${f.easing ? `Easing: ${f.easing}${f.feels ? ` (${f.feels})` : ''}\n` : ''}${f.stagger ? `Delay between items: ${f.stagger}\n` : ''}${f.delay ? `Delay: ${f.delay}\n` : ''}\nApply it to: [name the element here]\nAnimate only transform, opacity and filter where possible. Turn it off for visitors who prefer reduced motion.\n${m.frames?.length ? `\nReference CSS:\n\n\`\`\`css\n${motionCss(m)}\n\`\`\`\n` : ''}`;
+// Everything another person or an AI needs to rebuild it. `look` is what the element looks like, when we could read it.
+export function motionPrompt(m, look) {
+  const f = motionFacts(m), proof = proofOf(m), from = settings(m), to = goal(m), css = m.frames?.length || RECIPES[m.id] ? motionCss(m) : '', js = m.trigger === 'hover' || m.trigger === 'press' ? '' : motionJs(m) || RECIPES[m.id]?.js || '', big = look && look.w > 700;
+  const line = (k, v) => (v ? `- ${k}: ${v}\n` : '');
+  const start = { view: 'Play it once, the first time the element is about 20% inside the screen.', load: 'Play it once when the page is ready.', hover: 'Play it on pointer enter and reverse it smoothly on pointer leave. Give keyboard focus the same effect.', press: 'Play it on pointer down and reverse it on release.', loop: 'Run it without stopping. Pause it while the element is off screen.', scroll: 'Tie the progress to the scroll position. It must run backward when the visitor scrolls up.', state: 'Play it when the state changes, for example after a click.', pointer: 'Follow the pointer while it is near, and return to rest when it leaves.' }[m.trigger] || 'Play it when the page is ready.';
+  return `Recreate this animation for my site.
+
+What it is
+- Name: ${m.name}${m.aka?.length ? ` (also called ${m.aka.join(', ')})` : ''}
+- Type: ${categoriesOf(m).join(', ')}
+- In plain words: ${m.says}
+
+${look ? `How the element looks
+${line('Element', `${low(look.name)}, about ${look.w} by ${look.h}px`)}${line('Background', look.bg)}${line('Text colour', look.fg)}${line('Type', look.font && `${look.font}, ${look.size}px, weight ${look.weight}`)}${line('Corners', look.radius)}${line('Border', look.border)}${line('Shadow', look.shadow)}` : `How the element looks
+- [describe your element, or paste a screenshot]
+`}
+How it behaves
+- Trigger: ${f.when}. ${start}
+${from.length ? `- Start state: ${from.join(', ')}\n` : ''}${to.length ? `- End state: ${to.join(', ')}\n` : from.length ? '- End state: its normal look, with no offset\n' : ''}${f.changes.length ? `- What changes: ${f.changes.map(([k, a, b]) => `${k} from ${a} to ${b}`).join('; ')}\n` : ''}${line('Duration', f.duration && `${f.duration}${m.guessTiming ? ' (an estimate, tune it by eye)' : ''}`)}${line('Delay', f.delay)}${line('Delay between items', f.stagger)}${line('Easing', f.easing && `${f.easing}${f.feels ? ` (${f.feels})` : ''}`)}- How sure these values are: ${proof.label}. ${proof.text}
+
+On other screens
+- ${big ? 'On phones, shorten long travel to about half and keep the same timing.' : 'Keep the same motion on phones. Nothing may cause sideways scrolling.'}
+- ${m.trigger === 'hover' || m.trigger === 'pointer' ? 'Touch screens have no hover, so the element must look finished without the effect.' : 'If JavaScript fails, the element must still be visible in its end state.'}
+- With prefers-reduced-motion, show the end state at once.
+
+How to build it
+- Use the stack and naming already in my project. If there is none, use plain CSS and a few lines of JavaScript.
+- Animate only transform, opacity, filter and clip-path where possible.
+- Clean up listeners and observers when the element is removed.
+- Use my own words and pictures, not the ones from the reference.
+${css ? `
+Reference code to match:
+
+\`\`\`css
+${css}
+\`\`\`
+${js ? `\n\`\`\`js\n${js}\n\`\`\`\n` : ''}` : ''}`;
 }
 function framerOverride(m) {
   const body = motionReact(m).match(/<motion\.div([\s\S]*?)>\n/)?.[1].trim().replace(/\n\s*/g, '\n            '); if (!body) return '';
   return `import type { ComponentType } from "react"\n\nexport function with${pascal(m.id)}(Component): ComponentType {\n    return (props) => (\n        <Component\n            {...props}\n            ${body}\n        />\n    )\n}\n`;
 }
-export function forMotion(m, target) {
-  const cls = motionClass(m), css = m.frames?.length || m.id === 'count-up' ? motionCss(m) : '', js = motionJs(m), tag = `${css ? `<style>\n${css}\n</style>` : ''}${js ? `\n<script>\n${js}\n</script>` : ''}`.trim(), notes = m.guessTiming ? ['The start state is exact. The timing sits inside JavaScript, so it is a guess. Use “Record motion” to measure it.'] : [], f = motionFacts(m), from = settings(m), to = goal(m), native = NATIVE[m.trigger];
+export function forMotion(m, target, { look, lifted, keep } = {}) {
+  const cls = motionClass(m), css = m.frames?.length || m.id === 'count-up' || RECIPES[m.id] ? motionCss(m) : '', js = motionJs(m) || (RECIPES[m.id]?.js && !m.frames?.length ? RECIPES[m.id].js : ''), recipe = !m.frames?.length && RECIPES[m.id], module = /^import /m.test(js), tag = `${css ? `<style>\n${css}\n</style>` : ''}${js ? `\n<script${module ? ' type="module"' : ''}>\n${module ? js.replace(/from "(lenis|lottie-web)"/, 'from "https://esm.sh/$1"') : js}\n</script>` : ''}`.trim(), notes = m.guessTiming ? ['The start state is exact. The time and speed curve are inferred, because they sit inside JavaScript. Use Record motion to measure them.'] : recipe && m.source !== 'Reference' ? ['Reconstructed. This is a standard way to build the effect, not the code of the site.'] : [], f = motionFacts(m), from = settings(m), to = goal(m), native = NATIVE[m.trigger];
   const done = (code, lang, file, steps) => ({ code, lang, file, steps, notes });
   const values = [from.length && `Start: ${from.join(', ')}`, to.length && `End: ${to.join(', ')}`, f.duration && `Duration ${f.duration}`, f.easing && `Easing ${f.easing}`, f.stagger && `Stagger ${f.stagger}`].filter(Boolean).join('. ');
-  if (target === 'prompt' || !tag) return done(motionPrompt(m), 'text', `${cls}-prompt.txt`, ['Copy the prompt and paste it into your AI tool.', 'Say which element should move.']);
-  if (target === 'react') return done(motionReact(m) + '\n', 'jsx', `${pascal(m.id)}.jsx`, ['Install it once: npm install motion', 'Wrap your element in the component below.']);
-  if (target === 'gsap') return done(motionGsap(m) + '\n', 'js', `${cls}.js`, ['Load GSAP on the page first.', `Give your element the class “${cls}”.`]);
+  if (target === 'prompt' || !tag) return done(motionPrompt(m, look), 'text', `${cls}-prompt.txt`, ['Copy the prompt and paste it into your AI tool.', 'Say which element should move.']);
+  if (target === 'js') return done(motionVanilla(m) + '\n', 'js', `${cls}.js`, [recipe ? 'Use it with the HTML and CSS from the other tabs.' : `Give your element the class “${cls}”.`, 'Load the file at the end of the page. No library needed' + (module ? ', apart from the one on the first line.' : '.')]);
+  if (target === 'react') return done(motionReactPlain(m) + '\n', 'jsx', `${pascal(m.id)}.jsx`, ['Save it in your components folder and wrap your element in it.', ...(module ? ['Install the package on the first line once.'] : ['It needs no extra package.'])]);
+  if (target === 'motion') return done(motionReact(m) + '\n', 'jsx', `${pascal(m.id)}.motion.jsx`, ['Install it once: npm install motion. This is the new name of Framer Motion.', 'Wrap your element in the component below.']);
+  if (target === 'page') return done(motionPage(m, { lifted, keep, tag }), 'html', `${cls}.html`, ['Open the file in any browser. HTML, CSS and JavaScript are all inside.'], lifted);
+  if (target === 'gsap') return done(motionGsap(m) + '\n', 'js', `${cls}.gsap.js`, ['Load GSAP on the page first.', `Give your element the class “${cls}”.`]);
   if (target === 'webflow') return done(tag + '\n', 'html', `${cls}.html`, [`Select your element and give it the class “${cls}”.`, 'Drop a Code Embed on the page and paste this code.', ...(native && values ? [`To build it without code, open Interactions, choose “${native[0]}” and enter: ${values}.`] : [])]);
-  if (target === 'framer') { const o = framerOverride(m); return done((o || tag) + '\n', o ? 'jsx' : 'html', `with${pascal(m.id)}.tsx`, [...(native && values ? [`Without code: select the layer, add an effect, choose ${native[1]} and enter: ${values}.`] : []), ...(o ? ['With code: create an override file in Assets, then Code, and paste this.', `Select the layer, open Code Overrides and pick with${pascal(m.id)}.`] : ['Add an Embed component and paste this code.'])]); }
+  if (target === 'framer') { const o = recipe ? '' : framerOverride(m); return done((o || tag) + '\n', o ? 'jsx' : 'html', `with${pascal(m.id)}.tsx`, [...(native && values ? [`Without code: select the layer, add an effect, choose ${native[1]} and enter: ${values}.`] : []), ...(o ? ['With code: create an override file in Assets, then Code, and paste this.', `Select the layer, open Code Overrides and pick with${pascal(m.id)}.`] : ['Add an Embed component and paste this code.'])]); }
   if (target === 'shopify') return done(tag + '\n', 'html', `${cls}.liquid`, ['In the theme editor, add a Custom Liquid section to the page.', 'Paste this code.', `Add the class “${cls}” to the element that should move.`]);
   if (target === 'wordpress') return done(`<!-- wp:html -->\n${tag}\n<!-- /wp:html -->\n`, 'html', `${cls}-wordpress.html`, ['Paste this on an empty line in the block editor.', `Select the block that should move. Under Advanced, add “${cls}” to Additional CSS class(es).`, `With Elementor, put “${cls}” in Advanced, then CSS Classes.`]);
   if (target === 'wix') return done(css + '\n', 'css', `${cls}.css`, [`In Wix Studio, turn on code and add this to global.css. Then give your element the custom class “${cls}”.`, `In the classic Wix editor, open Animations & Effects and use these values: ${values || m.name}.`]);
   return done((m.trigger === 'hover' || !js ? css : `${css}\n\n/* JavaScript\n${js.replace(/\*\//g, '* /')}\n*/`) + '\n', 'css', `${cls}.css`, [`Give your element the class “${cls}”.`, ...(js ? ['Put the JavaScript part in a script tag at the end of the page.'] : [])]);
 }
-export const motionTargets = (m) => [['prompt', 'AI prompt'], ...(m.frames?.length || m.id === 'count-up' ? [['css', 'CSS'], ['gsap', 'GSAP'], ['react', 'React'], ['webflow', 'Webflow'], ['framer', 'Framer'], ['shopify', 'Shopify'], ['wordpress', 'WordPress'], ['wix', 'Wix']] : [])];
+// A page that runs on its own. With a copied element it shows that element, otherwise a plain box.
+// The copied element, with this motion wired to the pieces it belongs to.
+function wired(lifted, m) {
+  const own = /^(CSS animation|Hover rule)$/.test(m.source), key = m.id, walk = (n) => { if (!n || typeof n === 'string' || !n.attrs) return n; const { 'data-el': mark, ...attrs } = n.attrs; if (mark != null && !own) attrs['data-motion'] = key; return { ...n, attrs, kids: n.kids?.map(walk) }; };
+  return { ...lifted, name: 'element', css: lifted.css.map((b) => ({ ...b, selector: b.selector.replace(/\.stage\b/g, '.element') })), tree: walk(rename(lifted.tree)), motions: own ? [] : [{ key, name: m.name, trigger: { state: 'load', press: 'hover' }[m.trigger] || m.trigger, frames: m.frames, duration: m.duration || 600, delay: Math.round(m.delay || 0), stagger: Math.round(m.stagger || 0), easing: m.easing || 'ease-out', loop: m.iterations === -1, direction: m.direction, guess: !!m.guessTiming }] };
+}
+const rename = (n) => (!n || typeof n === 'string' || !n.attrs ? n : { ...n, attrs: n.attrs.class ? { ...n.attrs, class: n.attrs.class.replace(/\bstage\b/g, 'element') } : n.attrs, kids: n.kids?.map(rename) });
+function motionPage(m, { lifted, keep, tag }) {
+  const cls = motionClass(m), text = (m.on && spokenLabel(m.on)) || m.name;
+  if (lifted && m.frames?.length) return doc(`<style>body { margin: 0; min-height: 100vh; display: grid; align-content: center; padding: ${m.trigger === 'scroll' ? '100vh 40px' : '40px'}; box-sizing: border-box; }</style>\n${forPart({ name: m.name }, wired(lifted, m), 'html', { keep }).code.trim()}`, m.name);
+  const recipe = RECIPES[m.id], words = text.split(/\s+/).slice(0, 8), many = m.stagger > 0 || m.pieces > 2, box = many ? `<p class="row">${words.map((w, i) => `<span class="${cls}" style="--i: ${i}">${esc(w)}</span>`).join(' ')}</p>` : m.id === 'marquee' ? `<div class="marquee-frame"><div class="marquee">${'<span>Your logos or words</span>'.repeat(8)}</div></div>` : m.id === 'count-up' ? `<span data-count="${escAttr(m.numbers?.[1] || '1,200')}">${esc(m.numbers?.[1] || '1,200')}</span>` : `<div class="box ${cls}">${m.onChild ? `<span>${esc(m.name)}</span>` : esc(m.name)}</div>`;
+  return doc(`<style>\nbody { font: 500 18px/1.5 system-ui, sans-serif; color: #171717;${recipe && !/^(magnetic|custom-cursor)$/.test(m.id) ? '' : ' min-height: 100vh; display: grid; place-content: center;'} }\n${m.id === 'magnetic' ? '.magnetic { padding: 14px 26px; border: 0; border-radius: 99px; background: #171717; color: #fff; font: inherit; }\n' : ''}${m.trigger === 'scroll' && !recipe ? 'body { padding: 100vh 0; }\n' : ''}.box { padding: 28px 40px; border-radius: 12px; background: #f1f1f1; }\n.row span { display: inline-block; }\n.marquee span { margin-right: 48px; white-space: nowrap; }\n</style>\n${m.id === 'custom-cursor' ? '<p>Move the pointer here</p>\n' : ''}${recipe ? recipe.html : box}\n${tag}`, m.name);
+}
+const spokenLabel = (on) => (/^[a-z][a-z0-9-]*$/.test(on) ? '' : on);
+// Code first, then the places where you paste it.
+export const codeTargets = (m) => { const recipe = !m.frames?.length && RECIPES[m.id], all = [['css', 'CSS'], ['js', 'JavaScript'], ['react', 'React'], ['motion', 'Framer Motion'], ['gsap', 'GSAP'], ['page', 'HTML page']]; return m.frames?.length || m.id === 'count-up' ? all : recipe ? all.filter(([k]) => (k === 'gsap' || k === 'motion' ? recipe[k] : true)) : []; };
+export const builderTargets = (m) => (codeTargets(m).length ? [['webflow', 'Webflow'], ['framer', 'Framer'], ['shopify', 'Shopify'], ['wordpress', 'WordPress'], ['wix', 'Wix']] : []);
 
 // ---- A gradient or effect -------------------------------------------------------------------------
 export function forLook(l, target) {
