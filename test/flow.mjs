@@ -20,7 +20,7 @@ const names = (zip) => execFileSync('unzip', ['-Z1', zip]).toString().trim().spl
 const inside = (zip, name) => execFileSync('unzip', ['-p', zip, name]).toString();
 
 test('first run explains the tools, once', { timeout: 40000 }, async () => {
-  const s = await start('known.html', { first: true }); assert.equal(await s.ui.locator('.how li').count(), 8); await s.ui.getByRole('button', { name: 'Got it' }).click(); await s.ui.waitForSelector('.tag-style', { timeout: 20000 });
+  const s = await start('known.html', { first: true }); assert.equal(await s.ui.locator('.how li').count(), 10); await s.ui.getByRole('button', { name: 'Got it' }).click(); await s.ui.waitForSelector('.tag-style', { timeout: 20000 });
   await s.ui.reload(); await s.ui.waitForSelector('.tag-style', { timeout: 20000 }); assert.equal(await s.ui.locator('.how').count(), 0); assert.deepEqual(s.bad, []);
 });
 
@@ -46,7 +46,7 @@ test('the motion preview plays the real element and obeys its buttons', { timeou
   const t1 = await state(); await s.ui.waitForTimeout(250); const t2 = await state(); assert.ok(t2[0] > t1[0], `${t1} then ${t2}`);
   await s.ui.getByRole('button', { name: 'Pause' }).click(); await s.ui.waitForTimeout(120); const t3 = await state(); await s.ui.waitForTimeout(250); assert.deepEqual(await state(), t3);
   await s.ui.getByRole('button', { name: 'Reset' }).click(); await s.ui.waitForTimeout(120); assert.equal((await state()).length, 0); await s.ui.getByRole('button', { name: 'Replay' }).click(); await s.ui.waitForTimeout(300); assert.ok((await state())[0] < 900);
-  assert.match(await s.ui.locator('.table').innerText(), /18s/); assert.match(await s.ui.locator('main').innerText(), /Explore Similar Motion/);
+  assert.match(await s.ui.locator('.table').innerText(), /18s/); assert.match(await s.ui.locator('main').innerText(), /Similar work to learn from/);
   const css = await s.get(s.ui, s.ui.locator('.take-bar').first().getByRole('button', { name: 'Download' })); assert.equal(css.name, 'marquee.css'); assert.match(await readFile(css.to, 'utf8'), /@keyframes/); assert.deepEqual(s.bad, []);
 });
 
@@ -94,4 +94,27 @@ test('library: folders, notes, search, back up, delete and undo', { timeout: 600
   await lib.getByRole('link', { name: /Components/ }).click(); await cards(2); await all();
   const zip = await s.get(lib, lib.getByRole('button', { name: /as zip/ })); tested(zip.to); const file = await s.get(lib, lib.getByRole('button', { name: 'Back up' })); assert.equal(JSON.parse(await readFile(file.to, 'utf8')).items.length, 2);
   await lib.locator('.card', { hasText: 'Frosted box' }).first().click(); await lib.waitForSelector('.detail-wide'); await lib.locator('.item-bar').getByRole('button', { name: 'Delete' }).click(); await cards(1); await lib.getByRole('button', { name: 'Undo' }).click(); await cards(2); assert.deepEqual(s.bad, []);
+});
+
+// ---- 0.3: the motion itself in the panel
+test('a selected section plays its scene, step by step, and hands it over', { timeout: 80000 }, async () => {
+  const x = await open(), bad = []; open_.push(x); x.ctx.setDefaultTimeout(12000); const p = await x.ctx.newPage(); await p.goto(`${site.url}/scene.html`); await x.click(p); const ui = await x.panel('scene.html', (t) => bad.push(t)); await p.bringToFront(); await ui.getByRole('button', { name: 'Got it' }).click(); await ui.waitForSelector('.plan');
+  const get = async (b) => { const [d] = await Promise.all([ui.waitForEvent('download'), b.click()]), to = path.join(dir, `${Math.random()}-${d.suggestedFilename()}`); await d.saveAs(to); return { name: d.suggestedFilename(), to }; };
+  await ui.locator('.plan button').first().click(); await ui.waitForSelector('.player-film'); assert.equal(await ui.locator('.tag h1').innerText(), 'Hero with a 3D scene'); assert.doesNotMatch(await ui.locator('main').innerText(), /Search for\n/);
+  assert.doesNotMatch(await ui.locator('.player-film .player-note').innerText(), /two pictures/, 'smooth after the click on the icon'); assert.equal(await ui.locator('.player-film .strip button').count(), 6);
+  const board = await get(ui.locator('.film-take').getByRole('button', { name: 'Storyboard' })); assert.ok((await readFile(board.to)).length > 20000); const film = await get(ui.locator('.film-take').getByRole('button', { name: 'Video' })); assert.equal((await readFile(film.to)).subarray(0, 4).toString('hex'), '1a45dfa3');
+  assert.match(await ui.locator('main').innerText(), /How to tell it works/); assert.ok(await ui.locator('main a[href^="https:"]').count() > 8);
+  const [test_] = await Promise.all([x.ctx.waitForEvent('page'), ui.getByRole('button', { name: 'Open and test it' }).click()]); await test_.waitForFunction(() => document.querySelector('canvas.scene')?.width > 10); await test_.close(); await p.bringToFront();
+  await ui.getByRole('button', { name: 'Save', exact: true }).click(); await ui.getByText(/saved/i).first().waitFor(); const lib = await x.ctx.newPage(); lib.on('pageerror', (e) => bad.push(e.stack)); await lib.goto(`chrome-extension://${x.id}/library.html`); await lib.getByText('Hero with a 3D scene').first().click(); await lib.waitForSelector('.player-film'); assert.equal(await lib.locator('.player-film .strip button').count(), 6); assert.deepEqual(bad, []);
+});
+test('without the click on the icon the film still comes, and says how to get a better one', { timeout: 60000 }, async () => {
+  const s = await start('scene.html'); await s.ui.locator('.plan button').first().click(); await s.ui.waitForSelector('.player-film', { timeout: 15000 }); assert.match(await s.ui.locator('.player-film .player-note').innerText(), /two pictures a second\. Click the Whatsit icon/); assert.deepEqual(s.bad, []);
+});
+test('cards show their start, their end and what comes between', { timeout: 60000 }, async () => {
+  const s = await start('scene.html'); await s.select('.cards', 30, 30); await s.ui.waitForSelector('.strip iframe'); assert.equal(await s.ui.locator('.pick button').first().innerText(), 'Staggered fade up'); assert.match(await s.ui.locator('.phases').innerText(), /Start\s+0ms\s+Invisible, 40px lower[\s\S]+End\s+700ms\s+Fully visible[\s\S]+100ms/);
+  await s.ui.getByRole('tab', { name: 'The whole section' }).click(); await s.ui.locator('.take .code').first().waitFor(); assert.deepEqual(s.bad, []);
+});
+test('a whole page comes out as one prompt and one zip', { timeout: 60000 }, async () => {
+  const s = await start('scene.html'), zip = await s.get(s.ui, s.ui.getByRole('button', { name: 'Download the code' })); tested(zip.to); const list = names(zip.to); for (const f of ['index.html', 'page-prompt.txt', 'DESIGN.md', 'README.md']) assert.ok(list.includes(f), f); assert.equal(list.filter((n) => /^sections\/.*\.jsx$/.test(n)).length, 2);
+  const html = inside(zip.to, 'index.html'); assert.match(html, /hero-section-scene/); assert.match(inside(zip.to, 'page-prompt.txt'), /1\. Hero section[\s\S]+2\. Bento grid[\s\S]+Staggered fade up/); const p = await s.x.ctx.newPage(), bad = []; p.on('pageerror', (e) => bad.push(e.message)); await p.setContent(html); await p.waitForTimeout(600); assert.equal(await p.locator('section').count(), 2); assert.deepEqual([...bad, ...s.bad], []);
 });

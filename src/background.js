@@ -1,7 +1,9 @@
 // Opens the panel, fetches stylesheets and pictures the page may not read itself, and answers for the page's own world.
 import { probe } from './page/probe.js';
 
-chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch((e) => console.warn(e));
+// Opening the panel by hand, instead of letting Chrome do it, is what allows the panel to film this tab afterwards.
+chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: false }).catch((e) => console.warn(e));
+chrome.action.onClicked.addListener((tab) => { if (tab?.id) chrome.sidePanel.open({ tabId: tab.id }).catch(() => {}); chrome.storage.session.set({ mayFilm: { tab: tab?.id, at: Date.now() } }); });
 
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();

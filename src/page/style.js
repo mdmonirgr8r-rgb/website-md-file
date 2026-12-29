@@ -111,14 +111,19 @@ export function iconHint(el, ref) {
   return lab ? `“${lab.trim().slice(0, 40)}”` : '';
 }
 
+// Letters stacked for an effect come out twice ("HHeelllloo"). A box without a heading goes by the site's own label.
+const once = (t) => { const w = t.split(' ').filter((x) => x.length > 3), twice = (x) => x.length % 2 === 0 && [...x].every((c, i, a) => i % 2 || a[i + 1] === c); return w.length && w.every(twice) ? t.split(' ').map((x) => (twice(x) ? [...x].filter((_, i) => i % 2 === 0).join('') : x)).join(' ') : t; };
+const titleOf = (el, h) => { const t = h && once(textOf(h, 90)).slice(0, 70); if (t) return t; const id = el.id.replace(/[-_]+/g, ' ').trim(); return /^[a-z][a-z ]{2,28}$/i.test(id) && !/^(section|block|container|wrapper|main|content|row|root|app)\b/i.test(id) ? id[0].toUpperCase() + id.slice(1) : textOf(el, 70); };
+// Heavy sites hide every section that is far from the window. Those still count, because they keep their place on the page.
+const parked = (r, cs) => cs.visibility === 'hidden' && /^(static|relative)$/.test(cs.position) && r.height > 240 && (r.top >= innerHeight || r.bottom <= 0);
 export function findSections() {
   const pageH = document.documentElement.scrollHeight, W = innerWidth;
   const real = (n) => [...n.children].flatMap((c) => (getComputedStyle(c).display === 'contents' ? real(c) : [c]));
-  const good = (n) => real(n).filter((c) => { const r = c.getBoundingClientRect(), cs = getComputedStyle(c); return r.height > 50 && r.width > W * 0.55 && cs.display !== 'none' && cs.visibility !== 'hidden' && !/^(script|style|svg)$/.test(c.localName) && !c.closest('[data-whatsit]') && !(cs.position === 'fixed' && (r.height > innerHeight * 0.9 || r.top > 120)) && (textOf(c, 5) || c.querySelector('img,video,canvas,svg,iframe,picture')); });
+  const good = (n) => real(n).filter((c) => { const r = c.getBoundingClientRect(), cs = getComputedStyle(c); return r.height > 50 && r.width > W * 0.55 && cs.display !== 'none' && (cs.visibility !== 'hidden' || parked(r, cs)) && !/^(script|style|svg)$/.test(c.localName) && !c.closest('[data-whatsit]') && !(cs.position === 'fixed' && (r.height > innerHeight * 0.9 || r.top > 120)) && (textOf(c, 5) || c.querySelector('img,video,canvas,svg,iframe,picture')); });
   const open = (n, depth) => { const kids = good(n); if (!kids.length) return depth ? [n] : []; const h = n.getBoundingClientRect().height; if (kids.length === 1) { const k = kids[0], kh = k.getBoundingClientRect().height; return kh > h * 0.7 && kh > innerHeight * 1.3 && depth < 14 ? open(k, depth + 1) : depth ? [n] : open(k, depth + 1); } return kids.flatMap((k) => { const kh = k.getBoundingClientRect().height; return (kh > pageH * 0.45 || (kh > innerHeight * 2.2 && good(k).filter((c) => c.getBoundingClientRect().height > 180).length >= 2)) && good(k).length && depth < 14 ? open(k, depth + 1) : [k]; }); };
   const list = open(document.body, 0).filter((e, i, a) => a.indexOf(e) === i).slice(0, 40);
   return list.map((el) => {
     const r = el.getBoundingClientRect(), n = namePart(el), h = el.querySelector('h1,h2,h3'), cs = getComputedStyle(el);
-    return { id: n.id === 'container' || n.id === 'stack' || n.id === 'row' ? 'section' : n.id, name: n.id === 'container' || n.id === 'stack' || n.id === 'row' ? 'Section' : n.name, sure: n.sure, title: textOf(h || el, 70), h: Math.round(r.height), top: Math.round(r.top + scrollY), pad: Math.round((px(cs.paddingTop) + px(cs.paddingBottom)) / 2), bg: clear(cs.backgroundColor) ? '' : cs.backgroundColor, ref: refOf(el), sel: pathTo(el) };
+    return { id: n.id === 'container' || n.id === 'stack' || n.id === 'row' ? 'section' : n.id, name: n.id === 'container' || n.id === 'stack' || n.id === 'row' ? 'Section' : n.name, sure: n.sure, title: titleOf(el, h), h: Math.round(r.height), top: Math.round(r.top + scrollY), pad: Math.round((px(cs.paddingTop) + px(cs.paddingBottom)) / 2), bg: clear(cs.backgroundColor) ? '' : cs.backgroundColor, ref: refOf(el), sel: pathTo(el) };
   }).sort((a, b) => a.top - b.top);
 }

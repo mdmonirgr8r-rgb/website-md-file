@@ -9,6 +9,7 @@ import { frame, outline, picking, removeOverlay, setBar, startPicking, stopPicki
 import { canReach, reach, sectionOf } from './select.js';
 import { nameBackground, nameEffects, namePart } from './identify.js';
 import { bare, byRef, clear, family, ownText, pathTo, px, rectOf, refOf, textOf } from './dom.js';
+import { glide, movesOf, scenesIn, wordBoxes } from './scenes.js';
 import { iconKey } from '../shared/iconkey.js';
 import { slug } from '../shared/colour.js';
 
@@ -37,7 +38,7 @@ async function describe(el) {
   nameEffects(el, cs).forEach((f) => add(f));
   if (!nameBackground(el, cs)) for (let p = el.parentElement, i = 0; p && i < 3; p = p.parentElement, i++) { const r = p.getBoundingClientRect(), q = el.getBoundingClientRect(); if (r.width > q.width * 1.6) break; add(nameBackground(p), { behind: true }); }
   for (const n of near.slice(1, 160)) { const c = getComputedStyle(n), b = nameBackground(n, c); if (b && n.getBoundingClientRect().width > 30) add(b, { within: true }); for (const e of nameEffects(n, c)) if (!['ring', 'soft-shadow', 'inner-shine'].includes(e.id)) add(e, { within: true }); if (found.length > 10) break; }
-  const motion = scanMotion(sheet, await world(), el); for (const m of knownIn(el)) if (!motion.some((x) => x.id === m.id && x.trigger === m.trigger)) motion.push(m); motion.splice(10);
+  const w = await world(), motion = scanMotion(sheet, w, el), scenes = scenesIn(el, w.libs); for (const m of knownIn(el)) if (!motion.some((x) => x.id === m.id && x.trigger === m.trigger)) motion.push(m); motion.splice(10); motion.unshift(...scenes);
   // Point at one logo in a moving strip and the strip is what you want to know about.
   const up = []; for (let p = el.parentElement; p && p !== document.body && up.length < 6; p = p.parentElement) up.push(p);
   const above = [...cssMotion(sheet, up), ...known.filter((m) => m.trigger !== 'hover' && up.some((p) => refOf(p) === m.ref))].filter((m, i, a) => a.findIndex((x) => x.id === m.id) === i);
@@ -105,7 +106,8 @@ const run = {
     const motion = scanMotion(sheet, w); remember(motion); // read waiting entrances before scrolling wakes them
     await warm();
     const later = scanMotion(sheet, {}, null, true).filter((m) => !motion.some((x) => x.id === m.id && x.source === m.source && x.duration === m.duration));
-    return { ...readStyle(sheet), motion: dress([...motion, ...later].slice(0, 60)), tech: w.libs || [] };
+    const style = readStyle(sheet), all = dress([...scenesIn(null, w.libs), ...motion, ...later].slice(0, 60)); for (const s of style.sections) { const el = byRef(s.ref); if (el) s.moves = [...scenesIn(el, w.libs).map((m) => movesOf(byRef(m.ref), [m], byRef)[0]), ...movesOf(el, all.filter((m) => !m.scene), byRef)]; }
+    return { ...style, motion: all, tech: w.libs || [] };
   },
   pick(m) {
     const mode = m.mode || 'select';
@@ -123,8 +125,9 @@ const run = {
   'stop-pick': () => { stopPicking('panel'); return { ok: true }; },
   describe: async (m) => describe(need(m)),
   async show(m) { const el = need(m); el.scrollIntoView({ block: el.offsetHeight > innerHeight ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); await new Promise((r) => setTimeout(r, 500)); outline(el, m.name || namePart(el).name); clearTimeout(run.timer); run.timer = setTimeout(() => !picking() && removeOverlay(), 2200); return { ok: true }; },
-  async rect(m) { const el = need(m); if (m.scroll) { const r = el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) { el.scrollIntoView({ block: r.height > innerHeight ? 'start' : 'center', behavior: 'instant' }); await new Promise((r2) => setTimeout(r2, 350)); } } removeOverlay(); await settle(); return { ...rectOf(el), dpr: devicePixelRatio, vw: innerWidth, vh: innerHeight }; },
+  async rect(m) { const el = need(m); if (m.scroll) { const r = el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) { el.scrollIntoView({ block: r.height > innerHeight ? 'start' : 'center', behavior: 'instant' }); await new Promise((r2) => setTimeout(r2, 350)); } } removeOverlay(); await settle(); return { ...rectOf(el), dpr: devicePixelRatio, vw: innerWidth, vh: innerHeight, ...(m.words && { words: wordBoxes(el) }) }; },
   async lift(m) { const el = need(m); await loadPictures(el); const n = slug(namePart(el).name).split('-').slice(0, 2).join('-') || 'section'; const c = await css(), now = [...waitingMotion([el, ...el.querySelectorAll('*')]), ...gsapMotion((await world()).gsap)]; return lift(el, c, n, [...knownIn(el), ...now, ...(m.motions || [])]); },
+  glide: async (m) => { removeOverlay(); return glide(need(m), m.ms || 4000); },
   figma: async (m) => toSvg(need(m), fetchData),
   look: (m) => lookOf(need(m)),
   stage,

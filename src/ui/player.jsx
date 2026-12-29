@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Button, IconButton, Tabs } from './kit.jsx';
 import { forMotion, forPart } from '../shared/targets.js';
 import { readTransform } from '../shared/motion.js';
+import { SIX, stepName } from './film.js';
 
 // The frame is as large as the page was, so rules for screen size and units like vw give the same result as on the site.
 // Runs inside the frame. One clock drives every element, so pause and the slider are exact.
@@ -29,7 +30,10 @@ const SCRIPT = String.raw`(() => {
   const act = { play, pause() { on = false; tell(); }, replay() { t = 0; if (!on) play(); else place(); }, reset() { on = false; t = 0; clear(); tell(); }, seek(m) { on = false; if (!anims.length && !words.length) build(); t = Math.max(0, Math.min(total, m.t)); place(); tell(); }, rate(m) { rate = m.rate; } };
   addEventListener('message', (e) => { if (e.source === parent && act[e.data?.cmd]) act[e.data.cmd](e.data); });
   const size = () => parent.postMessage({ player: true, h: Math.ceil(document.getElementById('stage').getBoundingClientRect().height) }, '*'); new ResizeObserver(size).observe(document.getElementById('stage')); size();
-  if (D.auto) setTimeout(play, 350); else tell();
+  if (D.still != null) { // A dashed line marks the final place, so an invisible start is not just an empty box.
+    if (M && D.still < 0.5 && /^(view|load)$/.test(M.trigger)) for (const el of all) { const r = el.getBoundingClientRect(), g = document.createElement('div'); g.style.cssText = 'position:absolute;box-sizing:border-box;border:3px dashed rgba(128,128,128,.5);border-radius:' + getComputedStyle(el).borderRadius + ';left:' + (r.left + scrollX) + 'px;top:' + (r.top + scrollY) + 'px;width:' + r.width + 'px;height:' + r.height + 'px'; document.body.append(g); }
+    build(); t = (mirror || loop ? 0 : wait) + D.still * (loop ? dur : run); place(); parent.postMessage({ still: true, t }, '*'); }
+  else if (D.auto) setTimeout(play, 350); else tell();
 })()`;
 const safe = (d) => JSON.stringify(d).replace(/</g, '\\u003c');
 const page = (body, data, { bg, w, pad }) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>html,body{margin:0;overflow:hidden;background:${bg}}#stage{width:${w + pad[0] * 2}px;padding:${pad[1]}px ${pad[0]}px;box-sizing:border-box}#stage>.fit{width:${w}px;max-width:none}#stage *,#stage *::before,#stage *::after{animation:none!important;transition:none!important}</style></head><body><div id="stage"><div class="fit">${body}</div></div><script id="data" type="application/json">${safe(data)}</script><script>${SCRIPT}</script></body></html>`;
@@ -64,12 +68,20 @@ function cast({ motion: m, stage, thumb, recording: r }) {
 const slimMotion = (m) => ({ id: m.id, trigger: m.trigger, frames: m.frames, duration: m.duration, delay: m.delay, easing: m.easing, stagger: m.stagger, iterations: m.iterations, direction: m.direction, source: m.source, pseudo: m.pseudo || '', numbers: m.numbers, typed: m.typed });
 export function replayHtml(item) { const r = item.data.recording, c = cast({ recording: r }); return page(c.body, { tracks: r.tracks, from: r.from, to: r.to, full: r.full, auto: true }, c).replace('<head>', `<head><title>${item.name.replace(/[<&]/g, '')}</title>`).replace('</body>', `<button style="position:fixed;right:16px;bottom:16px;font:500 14px system-ui;padding:9px 14px;border:0;border-radius:8px;background:#171717;color:#fff;cursor:pointer" onclick="postMessage({cmd:'replay'},'*')">Replay</button></body>`); }
 
+// The same scene, standing still at one moment. Six of them tell the motion from start to end.
+function Still({ html, c, h, p, label, onPick }) {
+  const box = useRef(null), frame = useRef(null), [w, setW] = useState(0), [t, setT] = useState(null), width = c.w + c.pad[0] * 2, height = h || c.h + c.pad[1] * 2, k = w ? Math.min(1, Math.max(w / width, Math.min(1, 52 / height))) : 1;
+  useEffect(() => { const o = new ResizeObserver(([e]) => setW(e.contentRect.width)); o.observe(box.current); return () => o.disconnect(); }, []);
+  useEffect(() => { const on = (e) => { const f = frame.current?.contentWindow; if (!f || e.source !== f) return; if (e.data?.ready) f.postMessage({ html: html(p) }, '*'); if (e.data?.still) setT(e.data.t); }; addEventListener('message', on); return () => removeEventListener('message', on); }, [html]);
+  return <li><button type="button" onClick={() => onPick(t || 0)}><span class="strip-view" ref={box} style={{ height: `${Math.min(96, Math.max(44, Math.round(height * k)))}px`, background: c.bg }}>{w > 0 && <iframe ref={frame} title={label || 'Between'} src="preview.html" tabIndex={-1} loading="lazy" style={{ width: `${Math.max(width, c.view?.[0] || 0)}px`, height: `${Math.max(height, c.view?.[1] || 0)}px`, transform: `scale(${k})`, left: `${Math.max(0, (w - width * k) / 2)}px`, top: `${Math.max(0, (44 - height * k) / 2)}px` }} />}</span><span><b>{label}</b>{t == null ? '' : secs(t)}</span></button></li>;
+}
 const secs = (t) => (t < 9950 ? `${(t / 1000).toFixed(2)}s` : `${(t / 1000).toFixed(1)}s`);
 export function Player({ motion, stage, thumb, recording, tall, waiting }) {
   const box = useRef(null), frame = useRef(null), [w, setW] = useState(0), [h, setH] = useState(0), [now, setNow] = useState({ t: 0, total: 1, on: false }), [rate, setRate] = useState(1);
   useEffect(() => { const o = new ResizeObserver(([e]) => setW(e.contentRect.width)); o.observe(box.current); return () => o.disconnect(); }, []);
   const c = useMemo(() => cast({ motion, stage, thumb, recording }), [motion, stage, thumb, recording]);
   const html = useMemo(() => c && page(c.body, recording ? { tracks: recording.tracks, from: recording.from, to: recording.to, full: recording.full, auto: !matchMedia('(prefers-reduced-motion: reduce)').matches } : { motion: slimMotion(motion), auto: !matchMedia('(prefers-reduced-motion: reduce)').matches }, c), [c]);
+  const moment = useMemo(() => c && ((p) => page(c.body, { motion: slimMotion(motion), still: p }, c)), [c]), six = c && !recording && motion ? (c.body.length > 260000 ? [0, 0.5, 1] : SIX) : [];
   const send = (cmd, more) => frame.current?.contentWindow?.postMessage({ cmd, ...more }, '*');
   useEffect(() => { setH(0); setRate(1); const on = (e) => { if (!frame.current || e.source !== frame.current.contentWindow) return; if (e.data?.ready) frame.current.contentWindow.postMessage({ html }, '*'); if (e.data?.player) { if (e.data.h) setH(Math.min(5000, e.data.h)); else setNow(e.data); } }; addEventListener('message', on); return () => removeEventListener('message', on); }, [html]);
   if (!c) return <div class="player"><div class="player-view player-empty" ref={box}>{waiting ? <p role="status">Copying the element from the page</p> : <p>The element is not on the page right now, so it cannot be shown.</p>}</div></div>;
@@ -79,6 +91,7 @@ export function Player({ motion, stage, thumb, recording, tall, waiting }) {
     <div class="player-line"><input type="range" min="0" max={Math.round(end)} value={Math.round(now.t)} aria-label="Position in the animation" onInput={(e) => send('seek', { t: +e.currentTarget.value })} /><output>{secs(now.t)}</output></div>
     <div class="player-bar"><Button small primary icon={now.on ? 'pause' : 'play'} onClick={() => send(now.on ? 'pause' : 'play')}>{now.on ? 'Pause' : 'Play'}</Button><Button small quiet icon="repeat" onClick={() => send('replay')}>Replay</Button><Button small quiet icon="undo" data-tip="Back to how it normally looks" onClick={() => { send('reset'); }}>Reset</Button><span class="grow" />
       <Tabs items={[[1, '1×'], [0.25, 'Slow']]} value={rate} onChange={(r) => { setRate(r); send('rate', { rate: r }); }} label="Speed" /></div>
+    {h > 0 && six.length > 0 && <ol class="strip" aria-label="Start to end" key={html.length}>{six.map((p, i) => <Still key={p} p={p} c={c} h={h} html={moment} label={stepName(i, six.length)} onPick={(t) => send('seek', { t })} />)}</ol>}
     <p class="player-note">{c.stand ? `The element is ${c.stand}. A plain shape shows the exact values.` : c.sample ? 'A neutral shape. Select an element on a page to see the motion on the real thing.' : c.picture ? `Played on a picture of the element${stage?.big ? ', because it is too large or too complex to copy' : ''}.` : recording ? 'Rebuilt from the values measured while you recorded.' : `The real element from the page${k < 0.98 ? `, shown at ${Math.round(k * 100)}%` : ''}${width * k > w + 2 ? ' and cut at the side' : ''}.`}{motion?.trigger === 'scroll' && !c.sample ? ' On the site the scrollbar drives it. Here it plays by itself.' : ''}</p>
   </div>;
 }

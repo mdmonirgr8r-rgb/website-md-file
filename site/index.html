@@ -38,7 +38,7 @@ h1{font-size:clamp(46px,8.2vw,112px);line-height:.98;letter-spacing:-.045em;font
 .tag small{font-size:15px;color:#b3b3b3}
 .tag strong{display:block;font-size:clamp(34px,3.5vw,50px);line-height:1.04;letter-spacing:-.034em;font-weight:600;margin:4px 0 12px;text-wrap:balance}
 .tag .aka{color:#c9c9c9}.tag .says{margin-top:14px;color:#ededed;text-wrap:pretty}
-.tag .find{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;margin-top:20px;font-size:15px;color:#b3b3b3}.tag .find b{padding:3px 9px;border-radius:7px;background:#333;color:#fff;font-weight:500}
+
 .tag>div{animation:in .22s cubic-bezier(.16,1,.3,1)}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 
@@ -114,7 +114,6 @@ footer{margin-top:clamp(72px,10vw,136px);border-top:1px solid var(--line)}footer
       <small>This is called</small><strong>Glass card</strong>
       <p class="aka">Also Glassmorphism card, Frosted glass card</p>
       <p class="says">A card that looks like frosted glass. It blurs whatever sits behind it.</p>
-      <p class="find">Search for <b>glassmorphism card</b></p>
     </div></div>
     <div class="set" id="set">
       <div class="cell big">
@@ -135,16 +134,18 @@ footer{margin-top:clamp(72px,10vw,136px);border-top:1px solid var(--line)}footer
   <div>
     <h2>Then take it with you.</h2>
     <dl class="facts">
-      <div><dt>The name</dt><dd>What it is called, what else people call it, and the words to search for. It knows over 150 parts, effects and animations, and can match 44,785 icons to their library.</dd></div>
-      <div><dt>The motion</dt><dd>See the real element move, with pause, replay and a slider. Then copy it as CSS, JavaScript, React, Framer Motion, GSAP or an AI prompt. If the site hides how it works, record it while you use it.</dd></div>
+      <div><dt>The name</dt><dd>What it is called and what else people call it. It knows over 150 parts, effects and animations, and can match 44,785 icons to their library.</dd></div>
+      <div><dt>The motion</dt><dd>See the real element move, split into start, middle and end. Copy it as CSS, JavaScript, React, Framer Motion, GSAP or an AI prompt, then test it on an empty page. 3D scenes are filmed, with a storyboard you can hand to an AI tool.</dd></div>
       <div><dt>The code</dt><dd>Select a component, its container or a whole section. Copy or download it for HTML, React, Webflow, Framer, Shopify, WordPress, Wix or Figma.</dd></div>
+      <div><dt>The page</dt><dd>One prompt for the whole page, with every section and its motion in order. Or all sections copied into one page you can open and download.</dd></div>
+      <div><dt>The examples</dt><dd>Links to live work with the same motion and the same kind of section, so you can see how others did it.</dd></div>
       <div><dt>The style</dt><dd>Colours, type, spacing, corners and shadows of the whole site, as DESIGN.md, CSS, SCSS, Tailwind, JSON tokens or a Figma variables file. Or everything in one zip.</dd></div>
       <div><dt>The library</dt><dd>Save sites, sections, animations and your own recordings to folders, with their picture, code, notes and link. You don't have to hunt for that site again.</dd></div>
     </dl>
   </div>
   <div class="shots">
-    <figure><img src="/img/style.webp" width="784" height="1800" loading="lazy" alt="The Whatsit panel showing the style of a site as a DESIGN.md file"></figure>
-    <figure><img src="/img/motion.webp" width="784" height="1800" loading="lazy" alt="The Whatsit panel playing a button that lifts on hover, with its timing and easing below"></figure>
+    <figure><img src="/img/film.webp" width="784" height="1800" loading="lazy" alt="The Whatsit panel playing the 3D scene of a hero section, with six pictures from start to end"></figure>
+    <figure><img src="/img/motion.webp" width="784" height="1800" loading="lazy" alt="The Whatsit panel playing the staggered cards of a section, with six pictures from start to end"></figure>
   </div>
 </section>
 
@@ -159,14 +160,14 @@ footer{margin-top:clamp(72px,10vw,136px);border-top:1px solid var(--line)}footer
     <li><span>Open <code>chrome://extensions</code> in Chrome.</span></li>
     <li><span>Switch on <b>Developer mode</b> at the top right.</span></li>
     <li><span>Press <b>Load unpacked</b> and choose the <b>whatsit</b> folder.</span></li>
-    <li><span>Open any website, click the Whatsit icon and press <b>Select element</b>.</span></li>
+    <li><span>Open any website, click the Whatsit icon and press <b>Select element</b>. That click also lets Whatsit film the page.</span></li>
   </ol>
 </section>
 
 <section class="wrap limits">
   <h2>What it can't do.</h2>
   <ul>
-    <li><b>Canvas, WebGL and video</b> are not copied. You get the box around them.</li>
+    <li><b>Canvas, WebGL and video</b> are not copied. You get a film of them, a storyboard, a prompt, and a moving background in the same colours to start from.</li>
     <li><b>Clicks</b> are not copied. A menu or tab arrives in the state you saw it in.</li>
     <li><b>Licensed fonts</b> are named, then replaced with the closest free one.</li>
     <li><b>Other people's work</b> is still theirs. Whatsit swaps their words and pictures for neutral ones, unless you ask it to keep them. Make the result your own before you publish it.</li>
@@ -174,7 +175,7 @@ footer{margin-top:clamp(72px,10vw,136px);border-top:1px solid var(--line)}footer
 </section>
 </main>
 
-<footer><div class="wrap"><span>Whatsit 0.2.0</span><a href="/whatsit.zip" download>Download</a><a href="https://github.com/mdmonirgr8r-rgb/website-md-file">Source on GitHub</a></div></footer>
+<footer><div class="wrap"><span>Whatsit 0.3.0</span><a href="/whatsit.zip" download>Download</a><a href="https://github.com/mdmonirgr8r-rgb/website-md-file">Source on GitHub</a></div></footer>
 
 <script>
 const NAMES = __NAMES__;
@@ -186,7 +187,7 @@ function show(el) {
   for (const i of items) i.setAttribute('aria-pressed', i === el);
   const box = document.createElement('div'), add = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; e.textContent = s; box.append(e); return e; };
   add('small', '', 'This is called'); add('strong', '', n.name); add('p', 'aka', 'Also ' + n.aka.slice(0, 2).join(', ')); add('p', 'says', n.says);
-  const f = add('p', 'find', 'Search for '), b = document.createElement('b'); b.textContent = n.find; f.append(b); tag.replaceChildren(box);
+  tag.replaceChildren(box);
 }
 for (const i of items) { i.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && show(i)); i.addEventListener('focus', () => show(i)); i.addEventListener('click', () => show(i)); }
 </script>

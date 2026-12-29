@@ -1,6 +1,7 @@
 // What one motion is, how sure we are, what a standard version looks like, and where to see more of it.
 import { NAMES, nameOf } from './names.js';
-import { isSpring, readTransform } from './motion.js';
+import { CURVES, curveAt, isSpring, readTransform } from './motion.js';
+import { hex, parseColour } from './colour.js';
 import { motionFacts } from './motioncode.js';
 
 // ---- Category -----------------------------------------------------------------------------------
@@ -8,7 +9,7 @@ const ENTRANCE = /^(fade-in|fade-up|fade-down|slide-in-left|slide-in-right|slide
 const HOME = {
   'fade-in': 'Fade in', 'fade-up': 'Fade in', 'fade-down': 'Fade in', 'blur-in': 'Fade in', 'fade-out': 'Fade out', 'slide-out': 'Fade out', 'slide-in-left': 'Slide in', 'slide-in-right': 'Slide in', 'slide-up': 'Slide in', 'slide-down': 'Slide in', shift: 'State change', 'fade-through': 'Fade in',
   'scale-in': 'Scale in', 'scale-down-in': 'Scale in', 'pop-in': 'Spring motion', 'flip-in': '3D motion', 'rotate-in': 'Rotation', 'clip-reveal': 'Mask reveal', stagger: 'Stagger', 'text-split': 'Split text', 'text-mask': 'Text reveal', 'text-fill': 'Text reveal', typewriter: 'Text reveal',
-  marquee: 'Marquee', 'line-draw': 'SVG animation', lottie: 'SVG animation', parallax: 'Parallax', 'scroll-scrub': 'Scroll-linked motion', 'scroll-scale': 'Scroll-linked motion', 'progress-bar': 'Scroll-linked motion', 'smooth-scroll': 'Smooth scroll', pin: 'Sticky scroll', 'horizontal-scroll': 'Horizontal scroll',
+  'webgl-scene': '3D motion', 'canvas-scene': 'Canvas motion', 'video-loop': 'Video', marquee: 'Marquee', 'line-draw': 'SVG animation', lottie: 'SVG animation', parallax: 'Parallax', 'scroll-scrub': 'Scroll-linked motion', 'scroll-scale': 'Scroll-linked motion', 'progress-bar': 'Scroll-linked motion', 'smooth-scroll': 'Smooth scroll', pin: 'Sticky scroll', 'horizontal-scroll': 'Horizontal scroll',
   'hover-tilt': '3D tilt', magnetic: 'Magnetic cursor', 'custom-cursor': 'Custom cursor', 'page-transition': 'Page transition', loading: 'Loading animation', shimmer: 'Loading animation', 'count-up': 'Counter', press: 'Micro-interaction', transition: 'State change', resize: 'State change', 'colour-shift': 'State change',
 };
 export function categoriesOf(m) {
@@ -26,10 +27,11 @@ const PROOF = {
   GSAP: ['high', 'Read from the site', 'The values come from the GSAP animation running on the page.'], Framer: ['high', 'Read from the site', 'The values come from the Framer settings inside the page.'], 'Web Animations': ['high', 'Read from the site', 'The values come from an animation the page was running.'],
   Recorded: ['medium', 'Measured', 'The values were measured while it played. Distances are exact. Time and speed curve are the closest fit.'], 'AOS library': ['medium', 'Reconstructed', 'The page names the preset. The distance and time are the defaults of that library.'], Elementor: ['medium', 'Reconstructed', 'The page names the preset. The distance and time are the defaults of that builder.'],
   'Scroll library': ['low', 'Reconstructed', 'The page gives a speed. How far it travels is an estimate.'], JavaScript: ['low', 'Partly inferred', 'The start state is read from the page. The time and speed curve sit inside JavaScript, so they are a sensible guess.'],
+  Scene: ['high', 'Filmed from the page', 'The film shows what the page really draws. The code behind a drawn scene cannot be read, so the code below is a starting point in the same colours.'], Video: ['high', 'Filmed from the page', 'This is a video file on the page, so there is no animation code behind it.'],
   Reference: ['none', 'Standard version', 'This is the usual way to build it. It was not taken from a website.'],
 };
 export function proofOf(m) {
-  if (!m.frames?.length && m.source !== 'Reference') return { level: 'medium', label: 'Reconstructed', text: 'The page clearly uses this effect. The code is a standard way to build it, not the code of the site.' };
+  if (!m.frames?.length && !m.scene && m.source !== 'Reference') return { level: 'medium', label: 'Reconstructed', text: 'The page clearly uses this effect. The code is a standard way to build it, not the code of the site.' };
   const [level, label, text] = PROOF[m.source] || PROOF.JavaScript, weak = m.sure === 'guess' || m.sure === 'likely';
   return { level, label, text: weak && level !== 'none' ? `${text} The name is the closest match, not a certain one.` : text };
 }
@@ -37,7 +39,10 @@ export const LEVELS = { high: 'High', medium: 'Medium', low: 'Low', none: 'Refer
 
 // ---- The facts, as rows --------------------------------------------------------------------------
 const cap = (t) => t[0].toUpperCase() + t.slice(1), n1 = (v) => Math.round(v * 10) / 10;
+const MOVES = { all: 'Everywhere in the picture', edges: 'Mostly along the edges', centre: 'Mostly in the middle', left: 'Mostly on the left', right: 'Mostly on the right', top: 'Mostly at the top', bottom: 'Mostly at the bottom', none: 'Nothing moved while it was filmed', scroll: 'It stands still until the page scrolls, then it changes with the scroll' };
+export const sceneRows = (m) => { const s = m.scene; return [['Drawn by', s.engine || (m.id === 'video-loop' ? 'A video file' : 'JavaScript on a canvas')], ['Size on screen', `${s.w} × ${s.h}px`], ['Layer', s.behind ? 'Behind the content' : s.over ? 'On top of the content' : 'Part of the content'], ['Stays put while you scroll', s.fixed ? 'Yes' : 'No'], ...(s.length ? [['One round', `${Math.round(s.length * 10) / 10}s, then again`]] : []), ...(s.moves ? [['What moves', MOVES[s.moves]]] : [])]; };
 export function factRows(m) {
+  if (m.scene) return sceneRows(m);
   const f = motionFacts(m), a = readTransform(m.frames?.[0] || {}), z = readTransform(m.frames?.at(-1) || {}), rows = [], put = (k, v) => v && rows.push([k, v]), loops = m.iterations === -1 || m.iterations === Infinity;
   put('Starts', m.trigger === 'press' ? 'When you press it' : m.trigger === 'pointer' ? 'When the cursor is near' : f.when);
   put(m.guessTiming ? 'Duration, estimated' : 'Duration', f.duration); if (f.duration) put('Delay', f.delay || 'None'); put('Between items', f.stagger);
@@ -50,6 +55,42 @@ export function factRows(m) {
   if (m.frames?.length) put('Repeats', loops ? (/alternate/.test(m.direction || '') ? 'Forever, back and forth' : 'Forever') : m.iterations > 1 ? `${m.iterations} times` : 'No');
   if (m.uses > 1) put('Used on', `${m.uses} elements`); if (m.source && m.source !== 'Reference') put('Found in', m.source === 'Recorded' ? 'Your recording' : m.source);
   return rows;
+}
+
+// ---- The motion step by step: how it begins, what is in between, how it ends ----------------------
+const mm = (t) => (t < 1000 ? `${Math.round(t)}ms` : `${Math.round(t / 10) / 100}s`), tint = (v) => { const p = parseColour(v); return p ? hex(p) : v; };
+export function stateWords(f = {}) {
+  const t = readTransform(f), out = [], far = (v, u, a, b) => Math.abs(v) > 0.5 && out.push(`${Math.round(Math.abs(v) * 10) / 10}${u} ${v > 0 ? a : b}`);
+  if (f.opacity != null && +f.opacity < 0.99) out.push(+f.opacity < 0.01 ? 'invisible' : `${Math.round(f.opacity * 100)}% visible`); else if (f.opacity != null) out.push('fully visible');
+  far(t.y, t.unit, 'lower', 'higher'); far(t.x, t.unitX, 'to the right', 'to the left');
+  if (Math.abs(t.scaleX - 1) > 0.002 && Math.abs(t.scaleX - t.scaleY) < 0.002) out.push(`at ${Math.round(t.scaleX * 1000) / 10}% size`); else { if (Math.abs(t.scaleX - 1) > 0.002) out.push(`${Math.round(t.scaleX * 100)}% wide`); if (Math.abs(t.scaleY - 1) > 0.002) out.push(`${Math.round(t.scaleY * 100)}% tall`); }
+  if (Math.abs(t.rotate) > 0.1) out.push(`turned ${Math.round(t.rotate)}°`); if (Math.abs(t.rotateX) > 0.1 || Math.abs(t.rotateY) > 0.1) out.push('tilted in depth');
+  const blur = parseFloat(String(f.filter || '').match(/blur\(([\d.]+)/)?.[1] || 0); if (blur) out.push(`blurred by ${blur}px`);
+  if (f.clipPath && f.clipPath !== 'none') { const n = Math.max(0, ...(f.clipPath.match(/-?[\d.]+(?=%)/g) || []).map(Number)); out.push(/^inset/.test(f.clipPath) ? (n >= 99 ? 'covered by a mask' : n > 0.5 ? `${Math.round(100 - n)}% uncovered` : 'fully uncovered') : 'cut to a shape'); }
+  if (f.backgroundColor) out.push(`background ${tint(f.backgroundColor)}`); if (f.color) out.push(`text ${tint(f.color)}`); if (f.borderColor) out.push(`border ${tint(f.borderColor)}`); if (f.boxShadow) out.push(f.boxShadow === 'none' || /^rgba\(0, 0, 0, 0\)/.test(f.boxShadow) ? 'no shadow' : 'with a shadow');
+  if (f.strokeDashoffset != null) out.push(Math.abs(parseFloat(f.strokeDashoffset)) > 0.01 ? 'line not drawn yet' : 'line fully drawn'); if (f.width) out.push(`${f.width} wide`); if (f.height) out.push(`${f.height} tall`);
+  return out.length ? out.join(', ') : 'in its normal place and look';
+}
+const say1 = (t) => t[0].toUpperCase() + t.slice(1);
+export function stepsOf(m) {
+  if (m.numbers) return [{ name: 'Start', at: '0ms', text: `Shows ${m.numbers[0]}` }, { name: 'End', at: mm(m.duration || 1500), text: `Shows ${m.numbers[1]}` }];
+  const list = m.frames || [], n = list.length; if (n < 2) return []; const scroll = m.trigger === 'scroll', dur = m.duration || 600, when = (p) => (scroll ? `${Math.round(p * 100)}% scrolled` : mm(p * dur)), out = [];
+  const keep = n > 6 ? [0, Math.round((n - 1) / 4), Math.round((n - 1) / 2), Math.round(((n - 1) * 3) / 4), n - 1] : list.map((_, i) => i);
+  for (const i of keep) { const p = list[i].offset ?? i / (n - 1); out.push({ p, name: i === 0 ? 'Start' : i === n - 1 ? 'End' : 'Between', at: when(p), text: say1(stateWords(list[i])) }); }
+  const b = CURVES[m.easing || 'ease'] || m.easing?.match(/cubic-bezier\(([^)]+)\)/)?.[1].split(',').map(Number);
+  if (n === 2 && b && !scroll) { const half = Math.round(curveAt(b, 0.5) * 100); out.splice(1, 0, { p: 0.5, name: 'Halfway', at: when(0.5), text: half === 50 ? 'Exactly half of the way. The speed is even.' : `${half}% of the way. ${half > 60 ? 'It starts fast and slows down.' : half < 40 ? 'It starts slowly and speeds up.' : 'Slow, fast, slow.'}` }); }
+  if (n === 2 && scroll) out.splice(1, 0, { p: 0.5, name: 'Halfway', at: when(0.5), text: 'Half of the way. The scrollbar is the clock.' });
+  if (m.stagger > 0) out.push({ name: 'Next item', at: `+${mm(m.stagger)}`, text: `Every following item starts ${mm(m.stagger)} after the one before.` });
+  if (m.iterations === -1) out.push({ name: 'Then', at: '', text: /alternate/.test(m.direction || '') ? 'It runs back to the start, again and again.' : 'It jumps to the start and goes on without a stop.' });
+  if (m.trigger === 'hover') out.push({ name: 'Pointer leaves', at: '', text: 'The same way back to the start.' });
+  return out;
+}
+// How to tell that the copy on your own site is right.
+export function checkOf(m) {
+  const f = motionFacts(m), a = m.frames?.length > 1 ? stateWords(m.frames[0]) : '', time = f.duration ? ` and be finished after ${f.duration}` : '';
+  if (m.scene) return m.id === 'video-loop' ? 'Reload the page. The film should start by itself, without sound, and begin again at the end.' : 'Reload the page. The colours should drift slowly and lean a little toward your pointer.';
+  if (!a) return 'Open the page and use the element. It should feel like the preview above.';
+  return { view: `Reload the page and scroll to the element. It should begin ${a}${time}.`, load: `Reload the page. It should begin ${a}${time}.`, hover: `Point at the element. The change should take ${f.duration || 'a moment'} and go back when you leave.`, press: 'Hold the mouse button down on it, then let go. It should give way and come back.', loop: `Watch it for ${f.duration || 'one round'}. The start and the end should meet without a jump.`, scroll: 'Scroll slowly down, then up again. It should follow your scrolling both ways.', state: `Open or change the element. It should begin ${a}${time}.` }[m.trigger] || `It should begin ${a}${time}.`;
 }
 
 // ---- Standard versions, for motions people look up by name ---------------------------------------
@@ -70,24 +111,25 @@ const SAMPLES = {
   'hover-reveal': hover({ opacity: '0' }, { opacity: '1' }, { onChild: true }), 'hover-nudge': hover(t('translateX(0px)'), t('translateX(4px)'), { onChild: true }), 'hover-swap': hover(t('translateY(0%)'), t('translateY(-100%)'), { onChild: true }), 'hover-tilt': hover(t('perspective(800px) rotateX(0deg) rotateY(0deg)'), t('perspective(800px) rotateX(6deg) rotateY(-8deg)')), 'hover-generic': hover({ opacity: '1', transform: 'scale(1)' }, { opacity: '0.9', transform: 'scale(1.02)' }), press: S('press', 120, [t('scale(1)'), t('scale(0.96)')], { easing: 'ease-out' }),
   transition: S('state', 300, [{ opacity: '0.4', transform: 'scale(0.98)' }, { opacity: '1', transform: 'scale(1)' }], { easing: 'ease-in-out' }), 'colour-shift': loop(4000, [{ backgroundColor: '#e8e8e8' }, { backgroundColor: '#9a9a9a' }], { easing: 'ease-in-out', direction: 'alternate' }), resize: S('state', 350, [{ height: '0px' }, { height: '120px' }]),
 };
-const PLACE = { 'smooth-scroll': 'scroll', pin: 'scroll', magnetic: 'pointer', 'custom-cursor': 'pointer', 'page-transition': 'load', lottie: 'load' };
+const PLACE = { 'webgl-scene': 'loop', 'canvas-scene': 'loop', 'video-loop': 'loop', 'smooth-scroll': 'scroll', pin: 'scroll', magnetic: 'pointer', 'custom-cursor': 'pointer', 'page-transition': 'load', lottie: 'load' };
 export function standard(id) { const n = nameOf(id); return { ...n, trigger: PLACE[id] || 'load', frames: [], iterations: 1, ...SAMPLES[id], source: 'Reference', sure: 'sure', why: [] }; }
 
-// ---- Explore Similar Motion ----------------------------------------------------------------------
+// ---- Similar work to learn from ----------------------------------------------------------------------
 const G = 'https://gsap.com/docs/v3/', M = 'https://motion.dev/docs/', W = 'https://developer.mozilla.org/en-US/docs/Web/';
 const DOC = {
   trigger: ['GSAP ScrollTrigger', `${G}Plugins/ScrollTrigger/`], split: ['GSAP SplitText', `${G}Plugins/SplitText/`], draw: ['GSAP DrawSVG', `${G}Plugins/DrawSVGPlugin/`], smoother: ['GSAP ScrollSmoother', `${G}Plugins/ScrollSmoother/`], flip: ['GSAP Flip', `${G}Plugins/Flip/`], text: ['GSAP TextPlugin', `${G}Plugins/TextPlugin/`], quick: ['GSAP quickTo', `${G}GSAP/gsap.quickTo()/`], fromto: ['GSAP fromTo', `${G}GSAP/gsap.fromTo()/`], eases: ['GSAP ease visualiser', `${G}Eases/`], staggers: ['GSAP staggers', 'https://gsap.com/resources/getting-started/Staggers/'], seamless: ['GSAP seamless loop', `${G}HelperFunctions/helpers/seamlessLoop/`],
   mscroll: ['Motion scroll animations', `${M}react-scroll-animations`], mhover: ['Motion hover animation', `${M}react-hover-animation`], manim: ['Motion for React', `${M}react-animation`], mspring: ['Motion springs', `${M}react-transitions`], mstagger: ['Motion stagger', `${M}stagger`], msplit: ['Motion splitText', `${M}split-text`], mcursor: ['Motion cursor', `${M}cursor`], mticker: ['Motion Ticker', `${M}react-ticker`], mgest: ['Motion gestures', `${M}react-gestures`], msvg: ['Motion SVG animation', `${M}react-svg-animation`], mlayout: ['Motion layout animation', `${M}react-layout-animations`], mnumber: ['Motion AnimateNumber', `${M}react-animate-number`],
+  three: ['three.js manual', 'https://threejs.org/manual/'], webgl: ['MDN: WebGL', `${W}API/WebGL_API/Tutorial`], canvas: ['MDN: Canvas', `${W}API/Canvas_API/Tutorial`], video: ['MDN: the video element', `${W}HTML/Reference/Elements/video`],
   css: ['MDN: CSS animation', `${W}CSS/animation`], sda: ['MDN: scroll-driven animations', `${W}CSS/CSS_scroll-driven_animations`], view: ['MDN: View Transitions', `${W}API/View_Transition_API`], waapi: ['MDN: Web Animations', `${W}API/Web_Animations_API`], lenis: ['Lenis', 'https://github.com/darkroomengineering/lenis'], lottie: ['Lottie docs', 'https://lottie.airbnb.tech/'],
 };
-const LEARN = { 'text-split': ['split', 'msplit', 'mstagger'], 'text-mask': ['split', 'msplit'], 'text-fill': ['split', 'trigger', 'mscroll'], typewriter: ['text'], 'line-draw': ['draw', 'msvg'], marquee: ['seamless', 'mticker'], 'count-up': ['mnumber', 'trigger'], stagger: ['staggers', 'mstagger'], magnetic: ['quick', 'mcursor', 'mspring'], 'custom-cursor': ['quick', 'mcursor'], 'hover-tilt': ['quick', 'mgest'], press: ['mgest', 'mspring'], 'smooth-scroll': ['lenis', 'smoother'], pin: ['trigger', 'sda'], 'horizontal-scroll': ['trigger', 'mscroll'], 'page-transition': ['view', 'flip', 'mlayout'], lottie: ['lottie'], resize: ['mlayout', 'flip'], 'pop-in': ['mspring', 'eases'] };
+const LEARN = { 'webgl-scene': ['three', 'webgl'], 'canvas-scene': ['canvas', 'webgl'], 'video-loop': ['video'], 'text-split': ['split', 'msplit', 'mstagger'], 'text-mask': ['split', 'msplit'], 'text-fill': ['split', 'trigger', 'mscroll'], typewriter: ['text'], 'line-draw': ['draw', 'msvg'], marquee: ['seamless', 'mticker'], 'count-up': ['mnumber', 'trigger'], stagger: ['staggers', 'mstagger'], magnetic: ['quick', 'mcursor', 'mspring'], 'custom-cursor': ['quick', 'mcursor'], 'hover-tilt': ['quick', 'mgest'], press: ['mgest', 'mspring'], 'smooth-scroll': ['lenis', 'smoother'], pin: ['trigger', 'sda'], 'horizontal-scroll': ['trigger', 'mscroll'], 'page-transition': ['view', 'flip', 'mlayout'], lottie: ['lottie'], resize: ['mlayout', 'flip'], 'pop-in': ['mspring', 'eases'] };
 export function learnLinks(m) {
   const by = LEARN[m.id] || (m.trigger === 'scroll' ? ['trigger', 'mscroll', 'sda'] : m.trigger === 'view' ? ['trigger', 'mscroll'] : m.trigger === 'hover' ? ['mhover', 'mgest'] : m.trigger === 'loop' ? ['css', 'manim'] : ['fromto', 'manim', 'css']);
   return [...new Set([...by, ...(isSpring(m) ? ['mspring'] : []), ...(m.stagger > 8 ? ['mstagger'] : [])])].slice(0, 4).map((k) => ({ label: DOC[k][0], url: DOC[k][1] }));
 }
 const dash = (q) => q.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export function searchLinks(query, m) {
-  const q = query.trim() || m?.find || 'web animation', e = encodeURIComponent(q), vector = m && /^(lottie|loading|line-draw|shimmer|spin|pulse|ping|loop|bounce|orbit)$/.test(m.id), wide = m && /scroll|parallax|pin|page-transition|smooth|marquee|text-|cursor|magnetic/.test(m.id);
+  const q = query.trim() || m?.find || 'web animation', e = encodeURIComponent(q), vector = m && /^(lottie|loading|line-draw|shimmer|spin|pulse|ping|loop|bounce|orbit)$/.test(m.id), wide = m && /scene|scroll|parallax|pin|page-transition|smooth|marquee|text-|cursor|magnetic/.test(m.id);
   const all = {
     google: ['Google', `https://www.google.com/search?q=${e}`, 'Articles and tutorials'], codepen: ['CodePen', `https://codepen.io/search/pens?q=${e}`, 'Working code to open and edit'], dribbble: ['Dribbble', `https://dribbble.com/search/${dash(q)}`, 'Designer shots'], pinterest: ['Pinterest', `https://www.pinterest.com/search/pins/?q=${e}`, 'Visual references'], awwwards: ['Awwwards', `https://www.awwwards.com/inspiration_search/${dash(q)}/`, 'Award-winning sites'], lottie: ['LottieFiles', `https://lottiefiles.com/search?q=${e}&category=animations`, 'Ready vector animations'], youtube: ['YouTube', `https://www.youtube.com/results?search_query=${encodeURIComponent(`${q} tutorial`)}`, 'Video tutorials'],
   };
@@ -96,6 +138,7 @@ export function searchLinks(query, m) {
 
 // ---- Search every motion -------------------------------------------------------------------------
 const MORE = {
+  'webgl-scene': 'three.js shader background glow model hero', 'canvas-scene': 'particles background generative', 'video-loop': 'background video hero film',
   magnetic: 'follow mouse pointer pull attract button sticky', 'custom-cursor': 'follow mouse pointer blob dot trail', 'hover-tilt': 'mouse 3d card perspective follow', marquee: 'logos scrolling text running news infinite sideways', 'text-split': 'letters words characters headline title type kinetic appear one by one each line', 'text-mask': 'headline lines title type hidden', 'text-fill': 'words paragraph highlight read', typewriter: 'letters typing headline', 'pop-in': 'spring bouncy elastic', 'clip-reveal': 'image mask curtain wipe picture reveal', parallax: 'depth background slower layers', pin: 'sticky fixed stays apple scroll', 'horizontal-scroll': 'sideways gallery', 'page-transition': 'route navigation between pages barba', loading: 'wait spinner progress', shimmer: 'skeleton placeholder wait', 'line-draw': 'svg stroke path signature pen', lottie: 'after effects json vector svg', 'smooth-scroll': 'inertia momentum lenis locomotive', 'count-up': 'numbers stats digits', stagger: 'cascade list cards one by one', float: 'hover up down levitate', press: 'click tap button micro interaction active', resize: 'accordion open close expand collapse', 'hover-lift': 'card hover raise', 'hover-image-zoom': 'card hover picture', 'hover-underline': 'link menu line', 'hover-swap': 'button text roll', bounce: 'jump ball', 'scroll-scale': 'zoom scroll', 'progress-bar': 'reading blog', ping: 'live dot status notification',
 };
 const STOP = new Set('a an the of on in to and or with for that when while it is are my from at by me i like effect effects animation animations animated motion'.split(' '));

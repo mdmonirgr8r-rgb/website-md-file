@@ -1,7 +1,10 @@
 import { render } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ago, Button, favicon, host, Icon, IconButton, saveFile, saveZip, Tabs, Toast, toast as say, Tray } from '../ui/kit.jsx';
-import { asIcon, asLook, asMotion, Detail, IconArt, LookSample, MotionRow, MotionSign } from '../ui/detail.jsx';
+import { asIcon, asLook, asMotion, Detail, IconArt, LookSample, MotionRow } from '../ui/detail.jsx';
+import { MotionSign } from '../ui/motion-sign.jsx';
+import { makeFilm, quickColours, slimFilm } from '../ui/film.js';
+import { PageBuild } from '../ui/page-build.jsx';
 import { WebLinks } from '../ui/motion-view.jsx';
 import { RecordFlow, RecordingMeta } from '../ui/record-flow.jsx';
 import { SpotView } from '../ui/spot-view.jsx';
@@ -37,20 +40,40 @@ function App() {
   const point = async (mode = 'select') => { const t = now.current.tab; setHow(false); try { setState((s) => ({ ...s, was: s.is === 'pointing' ? s.was : s.is, is: 'pointing', mode })); await ask(t, 'pick', { mode }); } catch (e) { setState({ is: e.message === CLOSED ? 'closed' : 'error', text: e.message }); } };
   const calm = () => setState((s) => ({ is: now.current.sheet ? 'ready' : s.was === 'reading' ? 'reading' : 'idle' }));
 
-  // Everything after the click: name first, then picture, code and icon matches as they arrive.
+  // The page can do one thing at a time: a picture, a film and a copy all need it to stand still.
+  const line = useRef(Promise.resolve()), inLine = (work) => { const p = line.current.then(work); line.current = p.catch(() => {}); return p; };
+  const open = (key) => now.current.stack.some((x) => x.key === key);
+  const shootFilm = (key, target, mode = 'place', auto = false) => {
+    const t = now.current.tab; let told = 0; change(key, (x) => ({ ...x, filmError: '', filming: { p: 0, wait: true, src: x.filming?.src || x.thumb } }));
+    return inLine(async () => {
+      if (!open(key)) return;
+      try {
+        const f = await makeFilm(t, target, { mode, stop: () => !open(key), onFrame: (src, p) => { if (Date.now() - told > 140) { told = Date.now(); change(key, (x) => ({ ...x, filming: { p, src } })); } } });
+        const paint = (m) => (!m.scene ? m : mode === 'place' ? { ...m, scene: { ...m.scene, palette: f.palette, moves: f.moves } } : mode === 'scroll' && f.moves !== 'none' && m.scene.moves === 'none' ? { ...m, scene: { ...m.scene, moves: 'scroll' } } : m);
+        if (auto && mode === 'place' && f.moves === 'none') setTimeout(() => shootFilm(key, target, 'scroll')); // a scene that waits for the scroll is filmed again while the page scrolls
+        change(key, (x) => ({ ...x, film: f, filming: null, data: x.kind === 'part' ? { ...x.data, motion: x.data.motion.map(paint) } : x.kind === 'motion' ? paint(x.data) : x.data }));
+      } catch (e) { change(key, (x) => ({ ...x, filming: null, filmError: e.message })); }
+    });
+  };
+  // Everything after the click: name first, then picture, film, code and icon matches as they arrive.
   const fill = async (key, d) => {
     const t = now.current.tab, target = { ref: d.ref, sel: d.sel };
-    try { const thumb = await shot(t, target); change(key, (x) => ({ ...x, thumb })); } catch { /* no picture, the rest still works */ }
-    try { const lifted = await ask(t, 'lift', target); change(key, (x) => ({ ...x, data: { ...x.data, lifted } })); } catch (e) { change(key, (x) => ({ ...x, data: { ...x.data, liftError: `This part could not be copied. ${e.message}` } })); }
+    try { const thumb = await inLine(() => shot(t, target)); change(key, (x) => ({ ...x, thumb })); } catch { /* no picture, the rest still works */ }
+    if (d.motion?.some((m) => m.scene)) shootFilm(key, target, 'place', true);
+    try { const lifted = await inLine(() => ask(t, 'lift', target)); change(key, (x) => ({ ...x, data: { ...x.data, lifted } })); } catch (e) { change(key, (x) => ({ ...x, data: { ...x.data, liftError: `This part could not be copied. ${e.message}` } })); }
   };
   const showPart = (d) => {
     const base = { url: d.url, title: d.title, host: d.host }, key = crypto.randomUUID();
     if ((d.id === 'icon' || d.id === 'logo') && d.icons[0]?.markup) return push({ ...asIcon({ ...d.icons[0], logo: d.id === 'logo' }, base), key });
     const l = leadOf(d); push({ key, kind: 'part', name: l.name, partName: l.partName, aka: l.aka, says: l.says, find: l.find, why: l.why, sure: l.sure, ...base, data: d }); fill(key, d);
   };
-  const openPart = async (x) => { try { showPart(await ask(tab, 'describe', { ref: x.ref, sel: x.sel })); } catch (e) { say(e.message); } };
+  const openPart = async (x) => { try { await ask(tab, 'rect', { ref: x.ref, sel: x.sel, scroll: true }); showPart(await ask(tab, 'describe', { ref: x.ref, sel: x.sel })); } catch (e) { say(e.message); } };
   // The element behind a motion. One that is too big to copy is shown as a picture instead.
-  const stageOf = async (m) => { const t = now.current.tab, s = await ask(t, 'stage', { ref: m.ref, sel: m.sel, childRef: m.childRef, refs: m.refs, stagger: m.stagger, clipped: m.clipped }), key = item?.key; if (s.big && key) { try { const thumb = await shot(t, { ref: m.ref, sel: m.sel }); change(key, (x) => ({ ...x, thumb })); } catch { /* a plain shape stands in */ } } return s; };
+  const stageOf = (m) => inLine(async () => { const t = now.current.tab, s = await ask(t, 'stage', { ref: m.ref, sel: m.sel, childRef: m.childRef, refs: m.refs, stagger: m.stagger, clipped: m.clipped }); if (s.big) { try { s.thumb = await shot(t, { ref: m.ref, sel: m.sel }); } catch { /* a plain shape stands in */ } } return s; });
+  const copyPart = (s) => inLine(async () => { const t = now.current.tab, target = { ref: s.ref, sel: s.sel }; await ask(t, 'rect', { ...target, scroll: true }); const item = await ask(t, 'describe', target);
+    if (item.motion?.some((m) => m.scene)) { const palette = await quickColours(t, target).catch(() => null); if (palette) item.motion = item.motion.map((m) => (m.scene ? { ...m, scene: { ...m.scene, palette } } : m)); }
+    return { item, lifted: await ask(t, 'lift', target) };
+  });
   const swap = async (to) => { try { const d = await ask(tab, 'relate', { ref: item.data.ref, sel: item.data.sel, way: to }); setStack((s) => s.slice(0, -1)); showPart(d); } catch (e) { say(e.message); } };
   const spot = async (m) => { try { const p = await pixelAt(now.current.tab, { ...m.at, vw: m.vw }); push({ kind: 'spot', name: 'Focus point', data: { ...p, layers: m.layers } }); } catch (e) { say(`The colour could not be read. ${e.message}`); push({ kind: 'spot', name: 'Focus point', data: { layers: m.layers } }); } };
 
@@ -71,6 +94,8 @@ function App() {
     if (!list || taking.current || m.state === 'paused' || list.length > 23 || m.t - (list.at(-1)?.t ?? -999) < 480) return; taking.current = true;
     try { const src = await snap(t, { ...m.rect, vw: m.vw, vh: m.vh }); if (src && film.current === list) { list.push({ t: m.t, src }); setRec((r) => (r?.step === 'live' ? { ...r, last: src } : r)); } } finally { taking.current = false; }
   };
+  // The click on the icon allows real video. A film made of single pictures is then made again.
+  const smoother = useRef(() => {}); smoother.current = () => { const x = now.current.stack.at(-1); if (x && !x.filming && (x.filmError || (x.film && !x.film.smooth)) && x.data.sel) shootFilm(x.key, { ref: x.data.ref, sel: x.data.sel }, x.film?.mode); };
   const flow = { choose: () => point('record'), start, stop: () => ask(tab, 'rec-stop').catch((e) => say(e.message)), pause: (p) => ask(tab, p ? 'rec-pause' : 'rec-resume').catch((e) => say(e.message)) };
 
   const shoot = async () => {
@@ -86,7 +111,7 @@ function App() {
     let on = true;
     const settle = async (first) => { const t = await currentTab(); if (!on || !t) return; const old = now.current.tab; if (!first && old?.id === t.id && old.url === t.url) return; setTab(t); now.current.tab = t; if (!first) { setSheet(null); setRec(null); setState({ is: readable(t) ? 'idle' : 'closed' }); } else read(t); wanted(); };
     const wanted = async () => { const { wantPick } = await chrome.storage.session.get('wantPick'); const t = now.current.tab; if (wantPick && t && wantPick.tab === t.id && Date.now() - wantPick.at < 8000) { await chrome.storage.session.remove('wantPick'); setStack([]); point(); } };
-    settle(true); const act = () => settle(false), upd = (id, c) => { if (id === now.current.tab?.id && c.url && now.current.state.is !== 'recording') settle(false); }, store = (c) => c.wantPick?.newValue && wanted();
+    settle(true); const act = () => settle(false), upd = (id, c) => { if (id === now.current.tab?.id && c.url && now.current.state.is !== 'recording') settle(false); }, store = (c) => { if (c.wantPick?.newValue) wanted(); if (c.mayFilm?.newValue?.tab === now.current.tab?.id) smoother.current(); };
     const heard = (m) => { if (m.to !== 'panel') return; if (m.type === 'rec-tick') tick(m); if (m.type === 'pick-stopped') calm(); if (m.type === 'picked') { calm(); setStack([]); showPart(m.item); } if (m.type === 'spot') { calm(); setStack([]); spot(m); } if (m.type === 'record-target') { setStack([]); ready(m); } if (m.type === 'failed') { calm(); say(m.message); } };
     chrome.tabs.onActivated.addListener(act); chrome.tabs.onUpdated.addListener(upd); chrome.storage.session.onChanged.addListener(store); chrome.runtime.onMessage.addListener(heard);
     chrome.storage.local.get('seenHow').then((x) => { if (on && !x.seenHow) setHow(true); });
@@ -95,7 +120,7 @@ function App() {
   useEffect(() => { const esc = (e) => { if (e.key !== 'Escape' || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; const n = now.current; if (n.state.is === 'pointing') ask(n.tab, 'stop-pick').catch(() => {}); else if (n.rec) n.rec.step !== 'live' && setRec(null); else if (n.stack.length) setStack((s) => s.slice(0, -1)); }; addEventListener('keydown', esc); return () => removeEventListener('keydown', esc); }, []);
 
   const keep = async (x) => {
-    const { key, saved, ...rest } = x; let data = rest.data;
+    const { key, saved, filming, filmError, ...rest } = x; let data = rest.data; if (rest.film) rest.film = slimFilm(rest.film);
     if (x.kind === 'part' && !data.figma && data.lifted) { try { const f = await ask(tab, 'figma', { ref: data.ref, sel: data.sel }); if (f.svg.length < 3e6) data = { ...data, figma: f }; } catch { /* the Figma copy is a bonus */ } }
     let thumb = rest.thumb; if (!thumb && (x.kind === 'motion' || x.kind === 'look') && data.ref && !data.stage?.hidden && !data.stage?.missing) { try { thumb = await shot(tab, { ref: data.ref, sel: data.sel }); } catch { /* fine without */ } }
     try { const s = await save({ ...rest, name: rest.name.trim() || 'Untitled', thumb, data, folder }); if (key) change(key, (y) => ({ ...y, saved: s.id })); say(`Saved to ${lib.folders.find((f) => f.id === folder)?.name || SHELVES.find((h) => h[0] === shelfOf(s))[1]}.`); return s; } catch (e) { say(e.message); return null; }
@@ -122,11 +147,11 @@ function App() {
       {how ? <How onClose={seen} /> : rec ? <RecordFlow rec={rec} act={flow} /> : item ? <>
         {item.kind === 'part' && d.trail?.length > 1 && <nav class="trail" aria-label="Boxes around this">{[...d.trail].reverse().map((t, i, a) => (i === a.length - 1 ? <b key={t.ref} aria-current="true">{t.name}</b> : <button key={t.ref} type="button" onClick={() => { setStack((s) => s.slice(0, -1)); openPart(t); }}>{t.name}</button>))}</nav>}
         {item.kind === 'part' && d.can && <div class="move" role="group" aria-label="Change the selection">{[['parent', 'Parent', 'up', 'The box around it'], ['child', 'Child', 'down', 'The biggest thing inside it'], ['container', 'Container', 'container', 'The box that holds it and its neighbours'], ['section', 'Section', 'section', 'The whole section of the page']].map(([to, name, icon, tip]) => <Button key={to} small icon={icon} disabled={!d.can[to] || busy} data-tip={tip} onClick={() => swap(to)}>{name}</Button>)}</div>}
-        {item.kind === 'spot' ? <SpotView item={item} open={openPart} /> : <Detail key={item.key} item={item} open={push} live={{ blob: blobs.current.get(item.key), stage: stageOf, figma: () => ask(tab, 'figma', { ref: d.ref, sel: d.sel }), record: mover && !d.wide ? () => ready(mover) : null, update: (c) => change(item.key, (x) => ({ ...x, ...c })) }}
+        {item.kind === 'spot' ? <SpotView item={item} open={openPart} /> : <Detail key={item.key} item={item} open={push} live={{ blob: blobs.current.get(item.key), stage: stageOf, figma: () => ask(tab, 'figma', { ref: d.ref, sel: d.sel }), record: mover && !d.wide ? () => ready(mover) : item.kind === 'part' ? (m) => ready({ ref: m.ref, sel: m.sel, name: m.what || m.name, text: m.on }) : null, film: d.sel && !d.wide && d.source !== 'Reference' && /^(part|motion)$/.test(item.kind) ? (mode) => shootFilm(item.key, { ref: d.ref, sel: d.sel }, mode) : null, update: (c) => change(item.key, (x) => ({ ...x, ...(typeof c === 'function' ? c(x) : c) })) }}
           side={item.kind === 'recording' ? !item.saved && <RecordingMeta item={item} update={(c) => change(item.key, (x) => ({ ...x, ...c }))} /> : item.kind === 'part' ? <div class="end end-row"><Button icon="camera" onClick={async () => { try { saveFile(`${kebab(item.name)}.png`, await elementPicture(tab, { ref: d.ref, sel: d.sel })); } catch (e) { say(e.message); } }}>Download picture</Button><Button icon="record" onClick={() => ready({ ref: d.ref, sel: d.sel, name: item.partName || item.name, text: d.text })}>Record its motion</Button><Button quiet icon="locate" onClick={() => ask(tab, 'show', { ref: d.ref, sel: d.sel, name: item.name }).catch((e) => say(e.message))}>Show on page</Button></div> : where} />}
       </> : view === 'saved' ? <Saved lib={lib} openLibrary={openLibrary} />
         : <>{view === 'motion' && <Finder q={q} setQ={setQ} input={find} sheet={sheet} open={(m) => push(asMotion(m, from))} />}{view === 'motion' && q.trim() ? null : state.is === 'closed' ? <Empty title="This page is closed to extensions">{CLOSED}</Empty> : state.is === 'reading' ? <Reading /> : state.is === 'error' && !sheet ? <Empty title="The page could not be read" action={<Button onClick={() => read()}>Try again</Button>}>{state.text}</Empty> : !sheet ? <Empty title="Scan this page" action={<Button onClick={() => read()}>Scan this page</Button>}>Get its colours, type, motion and sections in one go. Select element works right away, without a scan.</Empty>
-          : view === 'style' ? <div class="detail"><header class="tag tag-style"><span class="hole" aria-hidden="true" /><p class="tag-sure">The style of</p><h1>{sheet.site}</h1><p class="tag-says">{plain(sheet.summary)}</p></header><StyleTake sheet={sheet} getShot={pageShot} /><StyleFacts sheet={sheet} live /></div>
+          : view === 'style' ? <div class="detail"><header class="tag tag-style"><span class="hole" aria-hidden="true" /><p class="tag-sure">The style of</p><h1>{sheet.site}</h1><p class="tag-says">{plain(sheet.summary)}</p></header><PageBuild sheet={sheet} open={openPart} copy={copyPart} home={() => ask(tab, 'rect', { ref: sheet.sections[0].ref, sel: sheet.sections[0].sel, scroll: true }).catch(() => {})} /><StyleTake sheet={sheet} getShot={pageShot} /><StyleFacts sheet={sheet} live /></div>
           : view === 'motion' ? <Motion sheet={sheet} open={(m) => push(asMotion(m, from))} record={() => setRec({ step: 'how' })} />
           : <Parts sheet={sheet} open={openPart} push={push} from={from} show={(x) => ask(tab, 'show', { ref: x.ref, sel: x.sel, name: x.name }).catch((e) => say(e.message))} />}</>}
     </main>

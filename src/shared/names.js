@@ -3,6 +3,10 @@
 const N = (kind, name, aka, says, find) => ({ kind, name, aka, says, find: find || name });
 
 export const NAMES = {
+  // ---- Drawn by code or by a file, so there are no keyframes to read
+  'webgl-scene': N('motion', '3D scene', ['WebGL scene', 'Three.js scene', 'Shader background'], 'A picture the graphics card draws live. It can move on its own, follow the pointer or follow the scroll.', 'webgl hero animation three.js'),
+  'canvas-scene': N('motion', 'Canvas animation', ['Canvas background', 'Generative background'], 'JavaScript draws every frame of it, so it can move on its own, follow the pointer or follow the scroll.', 'canvas background animation'),
+  'video-loop': N('motion', 'Looping video', ['Background video', 'Autoplay video'], 'A short film without sound that starts again when it ends.', 'background video hero'),
   // ---- Entrances
   'fade-in': N('motion', 'Fade in', ['Opacity reveal'], 'The element goes from invisible to visible without moving.'),
   'fade-up': N('motion', 'Fade up', ['Slide-up fade', 'Rise in', 'Fade in up'], 'The element fades in while it drifts up into its place. The most common entrance on modern sites.', 'fade up on scroll animation'),

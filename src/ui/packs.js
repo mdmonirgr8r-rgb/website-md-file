@@ -5,6 +5,7 @@ import { codeTargets, forLook, forMotion, forPart, motionPrompt, partPrompt } fr
 import { factRows, proofOf } from '../shared/motionkit.js';
 import { cleanSvg } from './icon-code.js';
 import { replayHtml } from './player.jsx';
+import { storyboard } from './film.js';
 
 export const kebab = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'item';
 const EXT = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'image/gif': 'gif', 'image/avif': 'avif', 'video/mp4': 'mp4', 'video/webm': 'webm' };
@@ -50,6 +51,7 @@ export async function itemFiles(item) {
   const files = []; await picture(files, 'screenshot', d.src || item.thumb);
   if (item.kind === 'motion') files.push(...motionFiles(d, { look: d.stage?.look, lifted: d.stage?.lifted }));
   if (item.kind === 'part' && d.lifted) { const it = { ...item, ...d, name: item.partName || item.name }; for (const t of ['html', 'react']) { const o = forPart(it, d.lifted, t, { keep: true }); files.push({ name: o.file, text: o.code }); } files.push({ name: 'prompt.txt', text: partPrompt(it, d.lifted) }); if (d.figma?.svg) files.push({ name: 'figma.svg', text: d.figma.svg }); for (const [i, m] of (d.motion || []).filter((x) => codeTargets(x).length).entries()) files.push(...under(`animations/${i + 1}-${kebab(m.name)}`, motionFiles(m))); }
+  if (item.film?.frames?.length > 1) { try { files.push({ name: 'storyboard.png', text: await storyboard(item.film, item.name) }); } catch { /* the rest of the pack still helps */ } }
   if (item.kind === 'look') for (const t of ['css', 'react']) { const o = forLook(d, t); files.push({ name: o.file, text: o.code }); }
   if (item.kind === 'icon' && d.markup) files.push({ name: `${kebab(item.name)}.svg`, text: `${cleanSvg(d.markup)}\n` });
   files.push({ name: 'README.md', text: `# ${item.name}\n\n${item.says || ''}\n\nFrom [${item.title || item.host}](${item.url}), saved ${new Date(item.created || Date.now()).toISOString().slice(0, 10)}.\n${item.note ? `\n${item.note}\n` : ''}` }); return files;

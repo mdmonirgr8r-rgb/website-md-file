@@ -1,13 +1,16 @@
 // One thing with its name on it. The panel and the library share this page.
 import { useEffect, useState } from 'preact/hooks';
-import { Button, CopyButton, Icon, saveFile, saveZip, Swatch, Tray } from './kit.jsx';
-import { MotionView } from './motion-view.jsx';
+import { Button, CopyButton, Icon, saveFile, saveZip, Swatch, Tabs, Tray } from './kit.jsx';
+import { MotionCode, MotionPrompt, MotionStage, MotionView, Proof, MotionFacts, Similar, Steps, useStage } from './motion-view.jsx';
+import { FilmView } from './film-view.jsx';
+import { canPlay } from './player.jsx';
+import { MotionSign } from './motion-sign.jsx';
 import { RecordingView } from './recording-view.jsx';
 import { itemFiles, kebab } from './packs.js';
 import { Take } from './take.jsx';
 import { iconTitle, lookup } from './icons-lookup.js';
 import { motionFacts, spoken } from '../shared/motioncode.js';
-import { proofOf } from '../shared/motionkit.js';
+import { categoriesOf, proofOf } from '../shared/motionkit.js';
 import { colourName, hex, parseColour } from '../shared/colour.js';
 import { fontInfo } from '../shared/sheet.js';
 
@@ -22,9 +25,6 @@ export const IconArt = ({ i, size = 24 }) => <span class="art" style={{ ...paint
 
 const Row = ({ art, name, note, onClick, side }) => <li><button type="button" class="row" onClick={onClick}>{art}<span class="row-text"><b>{name}</b>{note && <small>{note}</small>}</span>{side && <span class="row-side">{side}</span>}<Icon name="chevron" size={14} /></button></li>;
 
-// A small sign for what sets a motion off.
-const SIGN = { view: 'eye', load: 'play', hover: 'mouse', press: 'mouse', pointer: 'mouse', loop: 'repeat', scroll: 'scroll', state: 'rotate' };
-export const MotionSign = ({ m }) => <span class="sign" aria-hidden="true"><Icon name={SIGN[m.trigger] || 'play'} size={15} /></span>;
 const WHEN = { view: 'On scroll', load: 'On load', hover: 'On hover', press: 'On press', pointer: 'Near the pointer', loop: 'Loops', scroll: 'Follows scroll', state: 'On change' };
 export const motionLine = (m) => [spoken(m.on) ? `“${m.on.slice(0, 40)}”` : m.wide ? 'The whole page' : m.what || m.on, !m.frames?.length || m.guessTiming ? proofOf(m).label.toLowerCase() : ''].filter(Boolean).join(', ');
 export function MotionRow({ m, open, when, note, plain }) { const f = motionFacts(m); return <li><button type="button" class="row" onClick={() => open(m)}>{!plain && <MotionSign m={m} />}<span class="row-text"><b>{m.name}</b><small>{note ?? `${when ? `${WHEN[m.trigger] || 'On load'}, ` : ''}${motionLine(m)}`}</small></span><span class="row-side">{f.duration && !m.guessTiming && m.trigger !== 'scroll' ? <span>{f.duration}</span> : null}{m.uses > 1 && <small>{m.uses} places</small>}</span><Icon name="chevron" size={14} /></button></li>; }
@@ -42,12 +42,11 @@ function Thing({ item, open, live, side, wide }) {
     <h1>{item.name}</h1>
     {item.aka?.length > 0 && <p class="tag-aka">Also {item.aka.join(', ')}</p>}
     {item.says && <p class="tag-says">{item.says}</p>}
-    {item.find && <div class="tag-find"><span>Search for</span><code>{item.find}</code><CopyButton small quiet text={item.find}>Copy</CopyButton></div>}
   </header>;
   const art = <>
     {kind === 'look' && <div class="art-box art-look"><LookSample l={data} big /></div>}
     {kind === 'icon' && <div class="art-box art-icon"><IconArt i={data} size={72} /><IconArt i={data} size={24} /></div>}
-    {item.thumb && kind !== 'icon' && <img class="shot" src={item.thumb} alt={`${item.name} on ${item.host}`} />}
+    {item.thumb && kind !== 'icon' && !motion.length && <img class="shot" src={item.thumb} alt={`${item.name} on ${item.host}`} />}
   </>;
   const rest = <>
     {icons.length > 0 && <Tray title={icons.length > 1 ? 'Icons' : 'Icon'}><div class="icon-grid">{icons.filter((i) => i.markup).map((i) => <button key={i.key} type="button" title="Name this icon" onClick={() => open(asIcon(i, from))}><IconArt i={i} /></button>)}{icons.filter((i) => !i.markup).map((i) => <span key={i.hint} class="chip">{i.hint}</span>)}</div></Tray>}
@@ -58,10 +57,30 @@ function Thing({ item, open, live, side, wide }) {
     {item.why?.length > 0 && kind !== 'style' && <Tray title="Why this name"><ul class="why">{item.why.filter(Boolean).slice(0, 5).map((w) => <li key={w}>{w}</li>)}</ul></Tray>}
     {side}
   </>;
-  const inside = (looks.length > 0 || motion.length > 0) && <Tray title="Also in here" flush><ul class="rows">
-      {motion.map((m, i) => <MotionRow key={`m${i}`} m={m} open={() => open(asMotion(m, from))} note={m.onParent ? (m.trigger === 'loop' ? 'This is why it moves' : 'On the box around it') : m.ref === data.ref ? WHEN[m.trigger] : undefined} when />)}
+  const inside = looks.length > 0 && <Tray title="Colours and effects in here" flush><ul class="rows">
       {looks.map((l, i) => <Row key={`l${i}`} art={<LookSample l={l} />} name={l.name} note={l.behind ? 'On the box behind it' : l.why?.[0]} onClick={() => open(asLook(l, from))} />)}
     </ul></Tray>;
-  const take = <Tray title="Code and files"><Take item={item} getFigma={live?.figma} tall={wide} />{(kind !== 'part' || data.lifted) && <div class="all"><Button icon="archive" onClick={async () => saveZip(kebab(item.name), await itemFiles(item))}>Download everything as a zip</Button></div>}</Tray>;
+  const zip = (kind !== 'part' || data.lifted) && <div class="all"><Button icon="archive" onClick={async () => saveZip(kebab(item.name), await itemFiles(item))}>Download everything as a zip</Button></div>;
+  if (kind === 'part') return <PartView {...{ item, live, wide, tag, art, inside, rest, zip, motion }} />;
+  const take = <Tray title="Code and files"><Take item={item} getFigma={live?.figma} tall={wide} />{zip}</Tray>;
   return wide ? <div class="detail detail-wide"><div class="col">{tag}{art}{inside}{rest}</div><div class="col">{live?.preview}{take}</div></div> : <div class="detail">{tag}{art}{inside}{take}{rest}</div>;
+}
+
+// The motion a person most likely selected this for: what is drawn first, then what can be played, big before small.
+export const leadMotion = (list) => { const score = (m) => (m.scene ? 100 : 0) + (canPlay(m) ? 50 : 0) + (m.onParent ? 20 : 0) + ({ loop: 8, view: 7, load: 7, scroll: 6, state: 4, hover: 3, press: 1 }[m.trigger] || 0) - (/generic|colour|^loop$/.test(m.id) ? 6 : 0); return list.reduce((best, m, i) => (score(m) > score(list[best]) ? i : best), 0); };
+// A selected part: its motion first, then the code for that motion or for the whole part, then work like it.
+function PartView({ item, live, wide, tag, art, inside, rest, zip, motion }) {
+  const d = item.data, [at, setAt] = useState(() => leadMotion(motion)), film = at === 'film', m = film ? null : motion[Math.min(at, motion.length - 1)], scene = motion.some((x) => x.scene), [what, setWhat] = useState('motion');
+  const wait = useStage(m, live, (s) => live.update((now) => ({ data: { ...now.data, motion: now.data.motion.map((x) => (x.ref === m.ref && x.id === m.id && x.trigger === m.trigger ? { ...x, stage: s } : x)) } })));
+  const thing = item.partName || item.name, kind = d.section || /hero|section|page/i.test(thing) ? 'section' : 'component', show = motion.length > 0 && m;
+  const tabs = (motion.length > 1 || (!scene && motion.length > 0 && (live?.film || item.film))) && <div class="chips pick" role="tablist" aria-label={`Motion in this ${kind}`}>{motion.map((x, i) => <button key={i} type="button" role="tab" aria-selected={at === i} onClick={() => setAt(i)}>{x.name}{motion.filter((y) => y.name === x.name).length > 1 ? <small>{(x.what || x.trigger).toLowerCase()}</small> : null}</button>)}{!scene && <button type="button" role="tab" aria-selected={film} onClick={() => setAt('film')}>Film of the page</button>}</div>;
+  const filming = <FilmView film={item.film} filming={item.filming} error={item.filmError} name={item.name} shoot={live?.film} thumb={item.thumb} tall={wide} />;
+  const stage = motion.length > 0 ? <Tray title={`Motion in this ${kind}`} aside={<span class="count">{motion.length}</span>}>{tabs}{film ? filming : <>
+      <MotionStage key={at} m={m} item={item} live={live} stage={m.stage} waiting={wait} tall={wide} />
+      <div class="about"><h3>{m.name}</h3><p>{m.says}</p><ul class="kinds">{categoriesOf(m).map((c) => <li key={c}>{c}</li>)}</ul></div></>}</Tray>
+    : live?.film || item.film ? <Tray title="Motion"><p class="soft pad-low">Nothing moves here by itself. If it moves when you scroll or when the page loads, film it.</p>{filming}</Tray> : null;
+  const moves = show && <Tray title={m.scene ? 'How it moves' : 'From start to end'} aside={<Proof m={m} />}>{m.scene ? <><p class="pad-low">{m.id === 'video-loop' ? 'It plays by itself and starts again when it ends.' : 'It is drawn new for every frame, so it has no fixed start or end. The six pictures above show one stretch of it.'}</p><MotionFacts m={m} /></> : <><Steps m={m} /><details class="more"><summary>All values</summary><MotionFacts m={m} /></details></>}{m.guessTiming && live?.record && <div class="callout"><p>The time and speed are inferred. Record it once and they will be measured.</p><Button small icon="record" onClick={() => live.record(m)}>Record it</Button></div>}</Tray>;
+  const pick = show ? what : 'part', code = <Tray title="Get the code">{show && <div class="switch"><Tabs items={[['motion', 'Only this animation'], ['part', kind === 'section' ? 'The whole section' : 'The whole component']]} value={pick} onChange={setWhat} label="What to take" /></div>}{pick === 'motion' ? <MotionCode key={m.id + at} m={m} stage={m.stage} tall={wide} bare /> : <Take item={item} getFigma={live?.figma} tall={wide} />}{pick === 'part' && zip}</Tray>;
+  const prompt = pick === 'motion' && <MotionPrompt m={m} stage={m.stage} tall={wide} film={item.film} />, like = <Similar m={m} item={item} />;
+  return wide ? <div class="detail detail-wide"><div class="col">{tag}{stage}{!motion.length && art}{moves}{inside}{rest}</div><div class="col">{live?.preview}{code}{prompt}{like}</div></div> : <div class="detail">{tag}{!motion.length && art}{stage}{moves}{code}{prompt}{like}{inside}{rest}</div>;
 }

@@ -1,1 +1,1 @@
-(()=>{addEventListener("message",e=>{e.source!==parent||typeof e.data?.html!="string"||(document.open(),document.write(e.data.html),document.close())},{once:!0});parent.postMessage({ready:!0},"*");})();
+(()=>{var t=parent!==window?parent:opener;addEventListener("message",e=>{!t||e.source!==t||typeof e.data?.html!="string"||(document.open(),document.write(e.data.html),document.close())},{once:!0});t?.postMessage({ready:!0},"*");})();

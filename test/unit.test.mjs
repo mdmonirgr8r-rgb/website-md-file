@@ -3,8 +3,11 @@ import { changes, cssEase, curveAt, CURVES, gsapEase, nameMotion, readSamples, r
 import { contrast, colourName, hex, loadColourNames, parseColour } from '../src/shared/colour.js';
 import { printCss, printHtml, splitDecls, withPlaceholders } from '../src/shared/markup.js';
 import { motionCss, motionFacts, motionGsap, motionReact } from '../src/shared/motioncode.js';
-import { builderTargets, codeTargets, partPrompt, forMotion, forPart, TARGETS } from '../src/shared/targets.js';
-import { categoriesOf, learnLinks, proofOf, searchLinks, searchMotions, standard } from '../src/shared/motionkit.js';
+import { builderTargets, codeTargets, partPrompt, forMotion, forPart, motionPrompt, TARGETS } from '../src/shared/targets.js';
+import { categoriesOf, checkOf, stepsOf, learnLinks, proofOf, searchLinks, searchMotions, standard } from '../src/shared/motionkit.js';
+import { examplesFor, similarParts } from '../src/shared/examples.js';
+import { pageHtml, pagePrompt } from '../src/shared/sitekit.js';
+import { PROMPT_FOR, aimAt } from '../src/shared/promptfor.js';
 import { makeZip } from '../src/shared/zip.js';
 import { checkFile } from '../src/shared/exports.js';
 import { fontInfo, loadGoogleFonts } from '../src/shared/sheet.js';
@@ -137,4 +140,38 @@ test('the prompt asks for the thing by its name', () => {
   assert.equal(say({ ...box, lead: { name: 'Shimmer', says: 'A band of light sweeps across the surface.', aka: ['Shine'] } }), 'Build a container for my site with this effect: shimmer. What the effect is: A band of light sweeps across the surface. Also called: Shine.');
   assert.equal(say({ name: 'Card', lead: { name: 'Glass card', says: 'Frosted.' } }), 'Build a glass card for my site. What it is: Frosted.');
   assert.match(say({ name: 'FAQ accordion', says: 'Questions.' }), /^Build an FAQ accordion for my site\./);
+});
+
+// ---- 0.3: scenes, steps, examples and whole pages
+const scene = (more = {}) => ({ id: 'webgl-scene', name: '3D scene', aka: ['WebGL scene'], says: 'A picture the graphics card draws live.', find: 'webgl hero', trigger: 'loop', source: 'Scene', frames: [], iterations: -1, ref: 'c1', sel: '#world', scene: { engine: 'three.js r178', w: 1280, h: 800, fixed: true, over: false, behind: true, length: 0, palette: Array.from({ length: 24 }, (_, i) => `#0000${(16 + i).toString(16)}`), moves: 'right', ...more } });
+const rise = { id: 'fade-up', name: 'Fade up', aka: [], says: 'It fades in while it moves up.', trigger: 'view', source: 'CSS', sure: 'sure', frames: [{ opacity: '0', transform: 'translateY(40px)' }, { opacity: '1', transform: 'none' }], duration: 700, delay: 0, easing: 'ease-out', stagger: 100, iterations: 1, on: 'Low lamps', what: 'card', ref: 'm1', sel: '.card' };
+const box = (name) => ({ ...part, name, families: [], css: [{ selector: `.${name}`, conds: [], css: 'background: #111111' }], tree: { tag: 'section', attrs: { class: name }, kids: ['Words'] } });
+
+test('says where a motion starts, what happens between, and where it ends', () => {
+  const s = stepsOf(rise); assert.deepEqual(s.map((x) => x.name), ['Start', 'Halfway', 'End', 'Next item']); assert.match(s[0].text, /Invisible, 40px lower/); assert.match(s[2].text, /Fully visible/); assert.equal(s[2].at, '700ms');
+  assert.match(checkOf(rise), /700ms/); assert.ok(checkOf(scene()).length > 20);
+});
+test('a drawn scene comes with its film colours, in every format, and always as valid code', async () => {
+  const m = scene(); assert.deepEqual(categoriesOf(m).slice(0, 1), ['3D motion']); assert.match(proofOf(m).text, /film/i);
+  for (const t of ['css', 'js', 'react', 'page', 'webflow', 'wordpress', 'framer', 'wix', 'shopify']) { const o = forMotion(m, t); assert.ok(o.code.length > 200, t); assert.doesNotMatch(o.code, /COLOURS_HERE|undefined|NaN/, t); }
+  assert.match(forMotion(m, 'page').code, /#000010 #000011/); await transform(forMotion(m, 'react').code, { loader: 'jsx' });
+  const p = motionPrompt(m); assert.match(p, /three\.js r178/); assert.match(p, /storyboard/); assert.match(motionPrompt(scene({ moves: 'scroll' })), /Scrolling drives it/);
+});
+test('two sections with a scene can share one page', async () => {
+  const code = ['one', 'two'].map((n) => forPart({ name: n, colours: [], fonts: [] }, box(n), 'html', { keep: true, scene: scene() }).code); assert.match(code[0], /class="one-scene"/); assert.match(code[1], /class="two-scene"/); assert.match(code[0], /\.one-scene-box > \.one \{\n {2}background: none/);
+  const js = code.map((c) => c.match(/<script>\n([\s\S]*?)<\/script>/)[1]).join('\n'); await transform(js, { loader: 'js' }); assert.doesNotMatch(js, /querySelector\("\.scene"\)/);
+});
+test('every known motion and section has live examples, and every link is a real address', () => {
+  for (const id of ['webgl-scene', 'canvas-scene', 'video-loop', 'fade-up', 'marquee', 'lift', 'text-split', 'parallax']) { const l = examplesFor({ id, trigger: 'view' }); assert.ok(l.length, id); for (const x of l) assert.match(new URL(x.url).protocol, /https:/); }
+  for (const kind of ['hero', 'pricing', 'faq', 'bento', 'testimonials', 'footer', 'section']) { const { picks, searches } = similarParts({ id: kind, name: kind, find: kind, data: {} }); assert.ok(picks.length + searches.length > 1, kind); for (const x of [...picks, ...searches]) assert.match(new URL(x.url).protocol, /https:/); }
+});
+test('one prompt and one file hold the whole page', () => {
+  const sheet = { site: 'Lamps', host: 'lamps.test', summary: 'A dark page.', scale: [], layout: { width: 1120, section: 110 }, unit: 4, radius: [], rules: { yes: [], no: [] }, cards: [], inputs: [], colours: [{ token: 'background', hex: '#12061f', name: 'Crow', role: 'Page background', share: 1 }], type: [], fonts: [], shape: {}, radii: [], shadows: [], buttons: [], motion: [], dos: [], donts: [], sections: [{ id: 'hero', name: 'Hero section', title: 'Things that glow', h: 800, bg: '', moves: [scene()] }, { id: 'bento', name: 'Bento grid', title: 'Three ways', h: 600, bg: 'rgb(255, 255, 255)', moves: [scene(), rise] }] };
+  let text; try { text = pagePrompt(sheet); } catch (e) { assert.fail(`${e.message} ${e.stack.split('\n')[1]}`); }
+  assert.match(text, /1\. Hero section, about “Things that glow”/); assert.match(text, /2\. Bento grid.*background #ffffff/); assert.match(text, /Fade up on “Low lamps”\. .*Starts invisible, 40px lower\. Ends fully visible\. Takes 700ms, ease-out\. 100ms between items\./); assert.equal(text.match(/three\.js/g).length, 1); assert.doesNotMatch(text, /undefined|NaN|—/);
+  const html = pageHtml(sheet, [{ item: { name: 'Hero section', motion: [scene()] }, lifted: box('hero') }, { item: { name: 'Bento grid', motion: [rise] }, lifted: box('bento') }], { keep: true }); assert.match(html, /^<!doctype html>/); assert.ok(html.indexOf('1. Hero section') < html.indexOf('2. Bento grid')); assert.match(html, /class="hero-scene"/); assert.match(html, /background: #12061f/);
+});
+test('a prompt can be aimed at one tool, and Figma gets its own settings', () => {
+  for (const [id, label] of PROMPT_FOR) { const t = aimAt('Do this.', id); id === 'any' ? assert.equal(t, 'Do this.') : assert.match(t, new RegExp(`^Do this\\.\\n\\nWhere it goes: ${label}\\n- `)); assert.doesNotMatch(t, /undefined|—/); }
+  const f = forMotion({ ...rise, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }, 'figma').code; assert.match(f, /Frame Start\n- Invisible, 40px lower[\s\S]+Frame End\n- Fully visible[\s\S]+Custom bezier, 0\.22, 1, 0\.36, 1\n- Duration: 700ms/);
 });

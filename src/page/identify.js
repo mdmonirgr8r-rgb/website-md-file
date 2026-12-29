@@ -129,6 +129,9 @@ export function nameSection(el, cs, r, kids, text, top) {
     if (media && (media.left > h.right - 40 || media.right < h.left + 40) && Math.abs(media.top + media.height / 2 - (h.top + h.height / 2)) < media.height) return say('hero-split', ['It holds the main headline of the page.', 'Text and picture stand side by side.']);
     return say('hero', ['It holds the main headline of the page.', 'It is the first thing on screen.']);
   }
+  const own = `${el.id} ${el.getAttribute('class') || ''}`;
+  if (top < innerHeight * 0.4 && r.height > 260 && r.height < innerHeight * 2.4 && /(^|[\s_-])(hero|masthead)([\s_-]|$)/i.test(own)) return say('hero', ['The site itself calls it “hero”.', 'It is the first thing on screen.']);
+  if (/^(site[-_]?)?footer$/i.test(el.id)) return say('footer', ['The site itself calls it “footer”.']);
   const full = textOf(el, 4000);
   if ((full.match(PRICE) || []).length >= 2 && /month|\/\s?mo|per year|billed|\bplans?\b/i.test(full) && q('button,a').length >= 2) {
     // Prices in a product picture are small. Prices on a pricing table are among the biggest words in it.
@@ -160,6 +163,8 @@ export function nameSection(el, cs, r, kids, text, top) {
   if (pic && hd && (pic.left > hd.right - 30 || pic.right < hd.left + 30)) return say('feature-split', ['Text and picture stand side by side.']);
   if (q('img').length >= 5 && full.length < 300) return say('gallery', [`It holds ${q('img').length} pictures.`], 'likely');
   if (items.length >= 3 || (items.length === 2 && r.height > 300)) return say('features', [`${items.length} short points${headings ? ' stand under one heading' : ''}.`], 'likely');
+  const label = [['testimonials', /testimon/i], ['faq', /(^|[\s_-])faqs?([\s_-]|$)/i], ['pricing', /(^|[\s_-])pricing([\s_-]|$)/i], ['features', /(^|[\s_-])features?([\s_-]|$)/i], ['gallery', /(^|[\s_-])gallery([\s_-]|$)/i]].find(([, t]) => t.test(own));
+  if (label && r.height > 240) return say(label[0], [`The site itself calls it “${own.match(label[1])[0].trim()}”.`], 'likely');
   if (/^(section|main|article)$/.test(el.localName) || r.height > 240) return say('section', [q('h1,h2,h3')[0] && `Its heading is “${textOf(q('h1,h2,h3')[0], 60)}”.`], 'likely');
   return null;
 }
