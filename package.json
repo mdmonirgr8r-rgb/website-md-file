@@ -7,6 +7,7 @@
   "scripts": {
     "data": "node scripts/build-data.mjs",
     "build": "node scripts/build.mjs",
+    "site": "node scripts/site.mjs",
     "test": "node --test test/unit.test.mjs",
     "test:e2e": "node --test --test-concurrency=1 test/e2e.mjs"
   },

@@ -75,3 +75,7 @@ The browser tests (`npm run test:e2e`) load the built extension in Chromium and 
 | `dist` | The built extension |
 
 The research behind the product is in [docs/research.md](docs/research.md).
+
+## The download page
+
+`site/` holds the page. `npm run site` builds it into `public/` and packs `dist/` into `whatsit.zip`, so run `npm run build` first when the extension has changed. Vercel does the same on every push to `main`.

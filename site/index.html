@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whatsit: point at anything on a website and learn its name</title>
+<meta name="description" content="A free Chrome extension that names any card, gradient, icon or animation you point at, then gives you the code for your own site.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/icon.png">
+<link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Inter;src:url(/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--tray:#f3f3f3;--line:#e3e3e3;--line-2:#d4d4d4;--ink:#171717;--mute:#5f5f5f;--focus:#1d64d8;--gap:clamp(20px,5vw,64px)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;font:400 17px/1.55 Inter,system-ui,sans-serif;color:var(--ink);background:#fff;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}
+a{color:inherit;text-underline-offset:3px;text-decoration-color:#b5b5b5}a:hover{text-decoration-color:currentColor}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 var(--gap)}
+.btn{display:inline-flex;align-items:center;gap:9px;min-height:48px;padding:0 20px;border-radius:11px;background:var(--ink);color:#fff;font-weight:550;text-decoration:none;transition:background .12s,transform .12s}
+.btn:hover{background:#333}.btn:active{transform:scale(.98)}
+.btn svg{width:18px;height:18px;flex:none}
+
+.top{display:flex;align-items:center;gap:26px;padding-block:18px;font-size:15px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;text-decoration:none;margin-right:auto}.brand img{width:30px;height:30px}
+.top a:not(.brand){text-decoration:none;color:var(--mute);padding:8px 0}.top a:not(.brand):hover{color:var(--ink)}
+
+.hero{padding-block:clamp(36px,6vw,76px) clamp(28px,4vw,48px);display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px var(--gap);align-items:end}
+h1{font-size:clamp(46px,8.2vw,112px);line-height:.98;letter-spacing:-.045em;font-weight:620;text-wrap:balance}
+.lede{font-size:clamp(17px,1.5vw,20px);line-height:1.5;max-width:44ch}
+.get{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;margin-top:22px}.get small{font-size:14px;color:var(--mute)}
+
+/* The answer and the things it answers for */
+.board{display:grid;grid-template-columns:minmax(300px,.8fr) 1.7fr;gap:10px;padding:10px;background:var(--tray);border:1px solid var(--line);border-radius:26px}
+.tag{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:440px;padding:34px 30px 34px 70px;color:#fff;background:var(--ink);border-radius:18px;clip-path:polygon(38px 0,100% 0,100% 100%,38px 100%,0 calc(100% - 64px),0 64px)}
+.tag::before{content:"";position:absolute;left:28px;top:50%;width:20px;height:20px;margin-top:-10px;border-radius:50%;background:var(--tray)}
+.tag small{font-size:15px;color:#b3b3b3}
+.tag strong{display:block;font-size:clamp(34px,3.5vw,50px);line-height:1.04;letter-spacing:-.034em;font-weight:600;margin:4px 0 12px;text-wrap:balance}
+.tag .aka{color:#c9c9c9}.tag .says{margin-top:14px;color:#ededed;text-wrap:pretty}
+.tag .find{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;margin-top:20px;font-size:15px;color:#b3b3b3}.tag .find b{padding:3px 9px;border-radius:7px;background:#333;color:#fff;font-weight:500}
+.tag>div{animation:in .22s cubic-bezier(.16,1,.3,1)}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+
+.set{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:minmax(250px,1.5fr) minmax(150px,1fr) 84px;gap:10px;min-width:0}
+.cell{position:relative;grid-column:span 2;border-radius:16px;background:#fff;border:1px solid var(--line);overflow:hidden;min-width:0}
+.cell.big{grid-column:span 4}.cell.full{grid-column:1/-1}
+.it{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-align:inherit;cursor:crosshair;-webkit-tap-highlight-color:transparent}
+.fill{position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:center;border-radius:15px}
+.it[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-2px}
+.it:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+.mesh{background:radial-gradient(at 18% 22%,#ffb26b 0,transparent 52%),radial-gradient(at 82% 12%,#7ab8ff 0,transparent 50%),radial-gradient(at 72% 88%,#f07aa8 0,transparent 55%),radial-gradient(at 14% 92%,#8d7bff 0,transparent 50%),#ffd9c2}
+.glass{position:absolute;left:50%;top:50%;width:min(280px,76%);transform:translate(-50%,-50%);padding:20px 22px;border-radius:20px;background:rgba(255,255,255,.32);border:1px solid rgba(255,255,255,.65);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 14px 34px rgba(70,30,60,.16)}
+.glass i{display:block;font-style:normal;font-size:15px}.glass b{display:block;font-size:52px;line-height:1.1;letter-spacing:-.04em;font-weight:560}
+.grad{font-size:clamp(34px,4.1vw,58px);font-weight:680;letter-spacing:-.045em;line-height:1.15;background:linear-gradient(95deg,#e8590c,#c2417f 48%,#7048e8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.faces{display:flex}.faces i{width:50px;height:50px;border-radius:50%;border:3px solid #fff;margin-left:-14px}.faces i:first-child{margin-left:0}
+.faces i:nth-child(1){background:linear-gradient(#8fc1e8 60%,#33658a 0)}.faces i:nth-child(2){background:linear-gradient(#f6c177 60%,#b4552d 0)}.faces i:nth-child(3){background:linear-gradient(#b8d8ba 60%,#4c7a51 0)}.faces i:nth-child(4){background:linear-gradient(#d9c6ec 60%,#6b4c93 0)}
+.bones{display:grid;gap:11px;width:70%}.bones i{height:14px;border-radius:7px;background:linear-gradient(90deg,#e4e4e4 30%,#f7f7f7 50%,#e4e4e4 70%) 0 0/300% 100%;animation:sheen 1.8s linear infinite}.bones i:last-child{width:62%}
+@keyframes sheen{from{background-position:150% 0}to{background-position:-150% 0}}
+.pill{padding:13px 24px;border-radius:99px;background:var(--ink);color:#fff;font-weight:550;font-size:16px}
+.belt{display:block}.lane{display:block;height:100%;overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.lane>span{display:flex;width:max-content;height:100%;align-items:center;animation:belt 26s linear infinite}.belt b{padding-right:54px;font-size:21px;font-weight:600;letter-spacing:-.02em;color:#6d6d6d;white-space:nowrap}
+@keyframes belt{to{transform:translateX(-50%)}}
+.hint{margin-top:14px;color:var(--mute);font-size:15px}
+
+section.wrap{padding-top:clamp(84px,11vw,150px)}
+h2{font-size:clamp(32px,4.4vw,58px);line-height:1.05;letter-spacing:-.036em;font-weight:600;text-wrap:balance;max-width:16ch}
+.take{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:48px var(--gap);align-items:start}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px;background:var(--tray);border:1px solid var(--line);border-radius:26px}
+.shots img{display:block;width:100%;height:auto;border-radius:17px;border:1px solid var(--line)}.shots figure:last-child{margin-top:46px}
+.facts{margin-top:34px;border-top:1px solid var(--line)}.facts>div{display:grid;grid-template-columns:120px 1fr;gap:18px;padding:17px 0;border-bottom:1px solid var(--line)}.facts dt{font-weight:600}.facts dd{color:#444}
+
+.install{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:36px var(--gap);align-items:start}
+.install p{margin-top:18px;color:#444;max-width:42ch}.install .btn{margin-top:26px;color:#fff}
+ol{list-style:none;counter-reset:s;border-top:1px solid var(--line)}ol li{counter-increment:s;display:grid;grid-template-columns:44px 1fr;padding:19px 0;border-bottom:1px solid var(--line)}ol li::before{content:counter(s);font-weight:600;font-variant-numeric:tabular-nums}
+code{font:500 .92em/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--tray);border:1px solid var(--line);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere}
+.limits{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px var(--gap)}.limits ul{list-style:none;display:grid;gap:16px;color:#444}.limits b{color:var(--ink);font-weight:600}
+footer{margin-top:clamp(72px,10vw,136px);border-top:1px solid var(--line)}footer .wrap{display:flex;flex-wrap:wrap;gap:10px 26px;padding-block:26px;font-size:15px;color:var(--mute)}footer span{margin-right:auto}
+
+@media (max-width:900px){
+ .hero,.take,.install,.limits{grid-template-columns:minmax(0,1fr)}
+ .board{grid-template-columns:minmax(0,1fr)}
+ .tag{min-height:268px;padding:26px 22px 24px 58px;clip-path:polygon(30px 0,100% 0,100% 100%,30px 100%,0 calc(100% - 46px),0 46px)}.tag::before{left:22px;width:16px;height:16px;margin-top:-8px}
+ .set{grid-template-rows:250px 130px 130px 74px}.cell{grid-column:span 3}.cell.big{grid-column:1/-1}
+ .take .shots{order:2}
+}
+@media (max-width:520px){.top{gap:18px}.top .hide{display:none}.facts>div{grid-template-columns:1fr;gap:3px}.set{grid-template-rows:230px 120px 120px 70px}.faces i{width:42px;height:42px;margin-left:-13px}.tag{min-height:300px}.btn{width:100%;justify-content:center}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="30" height="30">Whatsit</a>
+  <a class="hide" href="#take">What you get</a>
+  <a href="#install">Install</a>
+  <a href="https://github.com/mdmonirgr8r-rgb/website-md-file">GitHub</a>
+</header>
+
+<main>
+<div class="wrap">
+  <div class="hero">
+    <h1>What is this called?</h1>
+    <div>
+      <p class="lede">Whatsit is a Chrome extension. Point at a card, a gradient, an icon or an animation on any website. It tells you the name and gives you code for your own site.</p>
+      <div class="get">
+        <a class="btn" href="/whatsit.zip" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14"/></svg>Download for Chrome</a>
+        <small>Free. Chrome 120 or newer.</small>
+      </div>
+    </div>
+  </div>
+
+  <div class="board">
+    <div class="tag" id="tag" aria-live="polite"><div>
+      <small>This is called</small><strong>Glass card</strong>
+      <p class="aka">Also Glassmorphism card, Frosted glass card</p>
+      <p class="says">A card that looks like frosted glass. It blurs whatever sits behind it.</p>
+      <p class="find">Search for <b>glassmorphism card</b></p>
+    </div></div>
+    <div class="set" id="set">
+      <div class="cell big">
+        <button class="it fill mesh" data-id="mesh" aria-label="Mesh gradient" aria-pressed="false"></button>
+        <button class="it glass" data-id="glass" aria-label="Glass card" aria-pressed="true"><i>Lisbon</i><b>21°</b><i>Clear until nine</i></button>
+      </div>
+      <div class="cell"><button class="it fill" data-id="shimmer" aria-label="Shimmer" aria-pressed="false"><span class="bones"><i></i><i></i><i></i></span></button></div>
+      <div class="cell"><button class="it fill" data-id="avatars" aria-label="Avatar stack" aria-pressed="false"><span class="faces"><i></i><i></i><i></i><i></i></span></button></div>
+      <div class="cell"><button class="it fill" data-id="pill" aria-label="Pill button" aria-pressed="false"><span class="pill">Get started</span></button></div>
+      <div class="cell"><button class="it fill" data-id="grad" aria-label="Gradient text" aria-pressed="false"><span class="grad">Sunrise</span></button></div>
+      <div class="cell full"><button class="it fill belt" data-id="marquee" aria-label="Marquee" aria-pressed="false"><span class="lane"><span aria-hidden="true" id="belt"></span></span></button></div>
+    </div>
+  </div>
+  <p class="hint">Try it here. Point at any piece on the board, or tap it.</p>
+</div>
+
+<section class="wrap take" id="take">
+  <div>
+    <h2>Then take it with you.</h2>
+    <dl class="facts">
+      <div><dt>The name</dt><dd>What it is called, what else people call it, and the words to search for. It knows 149 parts, effects and animations, and can match 44,785 icons to their library.</dd></div>
+      <div><dt>The code</dt><dd>Copy a whole section or only its animation as HTML, React, Webflow, Framer, Shopify, WordPress, Wix or an AI prompt. Parts also go to Figma.</dd></div>
+      <div><dt>The style</dt><dd>Colours, type, spacing and buttons of the whole site, as a DESIGN.md file, Tailwind, CSS variables or design tokens.</dd></div>
+      <div><dt>The library</dt><dd>Save anything to a folder with its picture, code, notes and link. You don't have to hunt for that site again.</dd></div>
+    </dl>
+  </div>
+  <div class="shots">
+    <figure><img src="/img/style.webp" width="784" height="1800" loading="lazy" alt="The Whatsit panel showing the style of a site as a DESIGN.md file"></figure>
+    <figure><img src="/img/motion.webp" width="784" height="1800" loading="lazy" alt="The Whatsit panel listing the animations it found on a page, with their names and timing"></figure>
+  </div>
+</section>
+
+<section class="wrap install" id="install">
+  <div>
+    <h2>Install it in a minute.</h2>
+    <p>Whatsit is not in the Chrome Web Store yet, so you load it yourself. There is no account to make, and what you save stays in your browser.</p>
+    <a class="btn" href="/whatsit.zip" download>Download whatsit.zip</a>
+  </div>
+  <ol>
+    <li><span>Unzip the file and put the <b>whatsit</b> folder somewhere you will keep it.</span></li>
+    <li><span>Open <code>chrome://extensions</code> in Chrome.</span></li>
+    <li><span>Switch on <b>Developer mode</b> at the top right.</span></li>
+    <li><span>Press <b>Load unpacked</b> and choose the <b>whatsit</b> folder.</span></li>
+    <li><span>Open any website, click the Whatsit icon and press <b>Point at anything</b>.</span></li>
+  </ol>
+</section>
+
+<section class="wrap limits">
+  <h2>What it can't do.</h2>
+  <ul>
+    <li><b>Canvas, WebGL and video</b> are not copied. You get the box around them.</li>
+    <li><b>Clicks</b> are not copied. A menu or tab arrives in the state you saw it in.</li>
+    <li><b>Licensed fonts</b> are named, then replaced with the closest free one.</li>
+    <li><b>Other people's work</b> is still theirs. Whatsit swaps their words and pictures for neutral ones, unless you ask it to keep them. Make the result your own before you publish it.</li>
+  </ul>
+</section>
+</main>
+
+<footer><div class="wrap"><span>Whatsit 0.1.0</span><a href="/whatsit.zip" download>Download</a><a href="https://github.com/mdmonirgr8r-rgb/website-md-file">Source on GitHub</a></div></footer>
+
+<script>
+const NAMES = __NAMES__;
+const tag = document.getElementById('tag'), set = document.getElementById('set'), items = [...set.querySelectorAll('.it')];
+document.getElementById('belt').innerHTML = ('Bento grid,Parallax,Eyebrow,Scroll reveal,Aurora,Sticky header,Stagger,Skeleton,'.repeat(2)).split(',').filter(Boolean).map((w) => `<b>${w}</b>`).join('');
+let now = 'glass';
+function show(el) {
+  const n = NAMES[el.dataset.id]; if (!n || el.dataset.id === now) return; now = el.dataset.id;
+  for (const i of items) i.setAttribute('aria-pressed', i === el);
+  const box = document.createElement('div'), add = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; e.textContent = s; box.append(e); return e; };
+  add('small', '', 'This is called'); add('strong', '', n.name); add('p', 'aka', 'Also ' + n.aka.slice(0, 2).join(', ')); add('p', 'says', n.says);
+  const f = add('p', 'find', 'Search for '), b = document.createElement('b'); b.textContent = n.find; f.append(b); tag.replaceChildren(box);
+}
+for (const i of items) { i.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && show(i)); i.addEventListener('focus', () => show(i)); i.addEventListener('click', () => show(i)); }
+</script>
+</body>
+</html>
