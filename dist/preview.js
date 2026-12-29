@@ -1,0 +1,1 @@
+(()=>{addEventListener("message",e=>{e.source!==parent||typeof e.data?.html!="string"||(document.open(),document.write(e.data.html),document.close())},{once:!0});parent.postMessage({ready:!0},"*");})();

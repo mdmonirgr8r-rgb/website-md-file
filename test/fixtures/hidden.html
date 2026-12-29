@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Hollow | bundled</title><link rel="icon" href="data:,">
+<style>*{box-sizing:border-box;margin:0}body{font:18px/1.5 Arial,sans-serif}section{padding:80px 40px}.box{width:200px;height:120px;background:#8ab17d;margin:20px 0}.wheel{width:80px;height:80px;background:#264653}</style></head><body>
+<section id="stage"><div class="box" id="mover">Hidden mover</div><div class="wheel" id="wheel"></div></section>
+<script src="/gsap.min.js"></script>
+<script>{const g=window.gsap;delete window.gsap;delete window.gsapVersions;delete window.GreenSockGlobals;
+g.to('#wheel',{rotation:360,duration:2,ease:'none',repeat:-1});
+addEventListener('play-now',()=>g.fromTo('#mover',{opacity:0,y:50},{opacity:1,y:0,duration:1,ease:'power2.out'}));}</script></body></html>

@@ -1,0 +1,8 @@
+// Draws the extension icon (a name tag) at every size Chrome asks for.
+import { createRequire } from 'node:module'; import { mkdir, writeFile } from 'node:fs/promises'; import { fileURLToPath } from 'node:url'; import path from 'node:path';
+const { chromium } = createRequire(import.meta.url)('playwright'); const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/assets/icons'); await mkdir(out, { recursive: true });
+// Small sizes drop the writing line so the tag still reads at 16px.
+const mark = (small) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="100%" height="100%"><rect x="4" y="4" width="120" height="120" rx="30" fill="#171717"/><path d="M${small ? '26 64 50 34a8 8 0 0 1 6-3h40a10 10 0 0 1 10 10v46a10 10 0 0 1-10 10H56a8 8 0 0 1-6-3L26 64Z' : '27 64 49 37a8 8 0 0 1 6-3h38a10 10 0 0 1 10 10v40a10 10 0 0 1-10 10H55a8 8 0 0 1-6-3L27 64Z'}" fill="#fff"/><circle cx="${small ? 52 : 50}" cy="64" r="${small ? 8 : 5.5}" fill="#171717"/>${small ? '<rect x="68" y="58" width="26" height="12" rx="4" fill="#171717"/>' : '<rect x="65" y="53" width="28" height="6" rx="3" fill="#171717"/><rect x="65" y="68" width="18" height="6" rx="3" fill="#a3a3a3"/>'}</svg>`;
+const b = await chromium.launch(), p = await b.newPage();
+for (const s of [16, 32, 48, 128]) { await p.setViewportSize({ width: s, height: s }); await p.setContent(`<body style="margin:0;background:transparent">${mark(s <= 32)}</body>`); await writeFile(path.join(out, `${s}.png`), await p.screenshot({ omitBackground: true })); }
+await writeFile(path.join(out, 'mark.svg'), mark(true)); await b.close(); console.log('Icons drawn');

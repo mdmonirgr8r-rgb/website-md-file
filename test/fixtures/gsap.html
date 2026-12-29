@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Tarn | GSAP</title><link rel="icon" href="data:,">
+<style>*{box-sizing:border-box;margin:0}body{font:18px/1.5 Arial,sans-serif;color:#1b1b1f}section{padding:120px 40px;min-height:100vh}.row{display:flex;gap:16px}.tile{width:160px;height:120px;background:#dde7f0;border-radius:12px}.wide{height:200px;background:#c8553d}</style></head><body>
+<section><h1 class="title">Cold water, early</h1><div class="row"><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div></div></section>
+<section><div class="wide" id="scrub">Moves with the page</div></section><section><p>End</p></section>
+<script src="/gsap.min.js"></script><script src="/ScrollTrigger.min.js"></script>
+<script>gsap.registerPlugin(ScrollTrigger);
+gsap.from('.tile',{y:60,opacity:0,duration:.8,ease:'power3.out',stagger:.12,scrollTrigger:{trigger:'.row',start:'top 80%'}});
+gsap.to('#scrub',{xPercent:20,ease:'none',scrollTrigger:{trigger:'#scrub',start:'top bottom',end:'bottom top',scrub:true}});</script></body></html>
