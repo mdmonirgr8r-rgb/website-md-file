@@ -1,9 +1,10 @@
 // "Take it to…": one saved thing, printed for the place it is going, with the steps to put it there.
-import { esc, escAttr, fillSlots, pascal, printCss, printHtml, printJsx, slots, splitDecls, withPlaceholders } from './markup.js';
+import { esc, escAttr, fillSlots, pascal, printCss, printHtml, printJsx, slots, splitDecls, withFilm, withPlaceholders } from './markup.js';
 import { motionClass, motionCss, motionFacts, motionGsap, motionJs, motionReact, motionReactPlain, motionVanilla, RECIPES } from './motioncode.js';
 import { readTransform } from './motion.js';
 import { categoriesOf, proofOf, sceneRows, stateWords } from './motionkit.js';
 import { fontInfo } from './sheet.js';
+import { storyLines } from './story.js';
 
 export const TARGETS = [['prompt', 'AI prompt'], ['html', 'HTML'], ['react', 'React'], ['webflow', 'Webflow'], ['framer', 'Framer'], ['shopify', 'Shopify'], ['wordpress', 'WordPress'], ['wix', 'Wix'], ['figma', 'Figma']];
 export const targetName = (id) => TARGETS.find((t) => t[0] === id)?.[1] || id;
@@ -80,19 +81,25 @@ function shopifyPart(part, title) {
 const NATIVE = { view: ['Scroll into view', 'Appear'], load: ['Page load', 'Appear'], hover: ['Hover', 'Hover'], loop: ['Page load, with repeat on', 'Loop'], scroll: ['While scrolling in view', 'Scroll Transform'] };
 
 const low = (t) => t.split(' ').map((w) => (/^[A-Z0-9]{2,}/.test(w) ? w : w.toLowerCase())).join(' '), an = (t) => `${/^([aeiou]|FAQ|SVG)/i.test(t) ? 'an' : 'a'} ${t}`;
+// The name of the video file that leaves together with the code, when the page gave it.
+export const filmName = (item) => { const m = (item.motion || item.data?.motion || (item.data?.scene ? [item.data] : [])).find((x) => x.scene); return m?.id === 'video-loop' ? item.film?.file || '' : ''; };
+const moveLine = (x) => { const k = motionFacts(x); return `- ${x.name}. ${k.when}. ${k.changes.slice(0, 3).filter(([, b, d]) => !(/blur\(0/.test(b) && d === 'none')).map(([a, b, d]) => `${a} from ${b} to ${d}`).join(', ')}${k.duration && !x.guessTiming ? `, ${k.duration}, ${x.easing}` : ''}${k.stagger ? `, ${k.stagger} between items` : ''}`; };
 export function partPrompt(item, part) {
+  const drawn = (item.motion || []).find((x) => x.scene); if (drawn && (drawn.ref === item.ref || item.lead?.name === drawn.name)) return scenePrompt(drawn, (item.motion || []).filter((x) => !x.scene));
   const c = [...new Set((item.colours || []).slice(0, 6))], f = (item.fonts || [])[0], m = item.motion || [];
   const it = item.lead || item, effect = item.lead && !low(it.name).includes(low(item.name));
-  return `Build ${an(low(effect ? item.name : it.name))} for my site${effect ? ` with this effect: ${low(it.name)}` : ''}.\n\nWhat ${effect ? 'the effect' : 'it'} is: ${it.says || an(low(it.name))}${it.aka?.length ? ` Also called: ${it.aka.join(', ')}.` : ''}\n${item.found?.length ? `\nVisual details\n${item.found.slice(0, 5).map((x) => `- ${x.name}: ${x.says}`).join('\n')}\n` : ''}${m.length ? `\nMotion\n${m.slice(0, 6).map((x) => { const k = motionFacts(x); if (x.scene) return `- ${x.name} ${x.scene.over ? 'on top of' : x.scene.behind ? 'behind' : 'among'} the content${x.scene.engine ? `, drawn by ${x.scene.engine}` : ''}. ${x.says} I will attach a storyboard of it.${x.scene.palette ? ` Its colours, row by row from the top left, six in a row: ${x.scene.palette.join(' ')}.` : ''}`; return `- ${x.name}. ${k.when}. ${k.changes.slice(0, 3).map(([a, b, d]) => `${a} from ${b} to ${d}`).join(', ')}${k.duration && !x.guessTiming ? `, ${k.duration}, ${x.easing}` : ''}${k.stagger ? `, ${k.stagger} between items` : ''}`; }).join('\n')}\n- Turn it off for visitors who prefer reduced motion.\n` : ''}${f || c.length ? `\nStarting values\n${f ? `- Main text: ${f.family}, ${f.size}px, weight ${f.weight}\n` : ''}${c.length ? `- Colours used: ${c.join(', ')}\n` : ''}` : ''}\nRules\n- Use my own words, pictures and logo. Do not copy the ones from the reference.\n- Make it work from 360px phones to wide screens, with visible keyboard focus.\n- Match the stack and naming already used in my project.\n${part ? `\nWorking reference to follow for structure and measurements:\n\n\`\`\`html\n${block(part).trim()}\n\`\`\`\n` : ''}`;
+  return `Build ${an(low(effect ? item.name : it.name))} for my site${effect ? ` with this effect: ${low(it.name)}` : ''}.\n\nWhat ${effect ? 'the effect' : 'it'} is: ${it.says || an(low(it.name))}${it.aka?.length ? ` Also called: ${it.aka.join(', ')}.` : ''}\n${item.found?.length ? `\nVisual details\n${item.found.slice(0, 5).map((x) => `- ${x.name}: ${x.says}`).join('\n')}\n` : ''}${m.length ? `\nMotion\n${m.slice(0, 6).map((x) => { if (x.scene) return `- ${x.name} ${x.scene.over ? 'on top of' : x.scene.behind ? 'behind' : 'among'} the content${x.scene.engine ? `, drawn by ${x.scene.engine}` : ''}. ${x.says} I will attach a storyboard of it.${x.scene.palette ? ` Its colours, row by row from the top left, six in a row: ${x.scene.palette.join(' ')}.` : ''}${x.scene.story?.length ? `\n${storyLines(x.scene.story, 10).map((l) => `  - ${l}`).join('\n')}` : ''}`; return moveLine(x); }).join('\n')}\n- Turn it off for visitors who prefer reduced motion.\n` : ''}${f || c.length ? `\nStarting values\n${f ? `- Main text: ${f.family}, ${f.size}px, weight ${f.weight}\n` : ''}${c.length ? `- Colours used: ${c.join(', ')}\n` : ''}` : ''}\nRules\n- Use my own words, pictures and logo. Do not copy the ones from the reference.\n- Make it work from 360px phones to wide screens, with visible keyboard focus.\n- Match the stack and naming already used in my project.\n${part ? `\nWorking reference to follow for structure and measurements:\n\n\`\`\`html\n${block(part).trim()}\n\`\`\`\n` : ''}`;
 }
 
+// Code with a video needs the file too, and every place keeps files somewhere else.
+const withFile = (steps, code, target, film) => (!film || target === 'prompt' || !code.includes(film) ? steps : [...steps, { html: `Keep ${film} in the same folder as the page. Download gives you both.`, page: `Keep ${film} in the same folder as the page. Download gives you both.`, react: `Put ${film} in your public folder and write the address as /${film}.` }[target] || `Upload ${film} to your site first, then put its address where the code says ${film}. Download gives you both.`]);
 // ---- A whole part --------------------------------------------------------------------------------
 const paintScene = (m) => RECIPES[m.id].js.replace('COLOURS_HERE', (m.scene?.palette || SKY).join(' '));
 // Its own class name and its own scope, so several of them can share one page.
 const onScene = (code, m, name) => { const own = `${name || 'part'}-scene`, r = RECIPES[m.id], mine = (t) => t.replace(/\.scene\b/g, `.${own}`).replace('class="scene"', `class="${own}"`); return `<div class="${own}-box">\n${mine(r.html)}\n\n${code.trim()}\n\n</div>\n\n<style>\n${mine(r.css).replace(/\n\s*min-height: 100vh;/, '')}\n/* The part lets the scene shine through. */\n.${own}-box > .${name} {\n  background: none;\n}\n</style>\n<script>\n{\n${mine(paintScene(m))}\n}\n</script>\n`; };
 export function forPart(item, lifted, target, { keep = false, scene = null, page = false } = {}) {
-  const part = withFonts(keep ? lifted : withPlaceholders(lifted)), title = item.name, name = pascal(part.name) || 'Section', notes = target === 'prompt' ? [] : part.fontNotes;
-  const done = (code, lang, file, steps, extra = []) => ({ code, lang, file, steps, notes: [...extra, ...notes] });
+  const film = filmName(item), part = withFonts(keep ? { ...lifted, tree: withFilm(lifted.tree, film) } : withPlaceholders(lifted, film)), title = item.name, name = pascal(part.name) || 'Section', notes = target === 'prompt' ? [] : part.fontNotes;
+  const done = (code, lang, file, steps, extra = []) => ({ code, lang, file, steps: withFile(steps, code, target, film), notes: [...extra, ...notes] });
   if (target === 'prompt') return done(partPrompt(item, part), 'text', `${part.name}-prompt.txt`, ['Copy the prompt.', 'Paste it into Claude, ChatGPT, Cursor, v0, Lovable or any other AI builder.', 'Add one line about your own content before you send it.']);
   if (target === 'react') return done(reactPart(part, name), 'jsx', `${name}.jsx`, [`Save it as ${name}.jsx in your components folder.`, `Import it and place <${name} /> where you want it.`]);
   const markup = () => (scene ? onScene(block(part), scene, part.name) : block(part));
@@ -112,26 +119,36 @@ const settings = (m) => {
 const goal = (m) => settings({ frames: [m.frames?.[m.frames.length - 1] || {}] });
 // A drawn scene has no keyframes. What can be handed over is what the film shows: colours, place, movement and size.
 const PLACES = ['far left', 'left', 'left of the middle', 'right of the middle', 'right', 'far right'], ROWS = ['Top', 'Upper middle', 'Lower middle', 'Bottom'];
-function scenePrompt(m) {
-  const s = m.scene, p = s.palette || [], video = m.id === 'video-loop', rows = sceneRows(m).map(([k, v]) => `- ${k}: ${v}`).join('\n');
-  return `Recreate this ${video ? 'background video' : 'animated scene'} for my site. I will attach the storyboard picture: six frames in order, from start to end.
+function scenePrompt(m, others = []) {
+  const s = m.scene, p = s.palette || [], video = m.id === 'video-loop', rows = sceneRows(m).map(([k, v]) => `- ${k}: ${v}`).join('\n'), n = s.board || 6, lines = storyLines(s.story), long = s.length ? `${Math.round(s.length * 10) / 10}s` : '', cuts = (s.story?.length || 1) - 1;
+  return `Recreate this ${video ? 'video as a live animation' : 'animated scene'} for my site. I will attach the storyboard picture: ${n} frames in order, from start to end, with their times.
 
 What it is
 - Name: ${m.name}${m.aka?.length ? ` (also called ${m.aka.join(', ')})` : ''}
 - In plain words: ${m.says}
 ${rows}
-${p.length ? `
-Colours by place, read from the film
+${/^[1-9]/.test(s.radius || '') ? `- Corners: ${s.radius}\n` : ''}${lines.length ? `
+What happens, second by second
+${lines.map((l) => `- ${l}`).join('\n')}
+` : ''}${others.length ? `
+How it appears
+${others.slice(0, 3).map(moveLine).join('\n')}
+` : ''}${p.length ? `
+Colours by place, the average of the whole film
 ${ROWS.map((r, y) => `- ${r}: ${p.slice(y * 6, y * 6 + 6).map((c, x) => `${c} ${PLACES[x]}`).join(', ')}`).join('\n')}
 ` : ''}
 How it should behave
-- It fills its section, sits ${s.over ? 'above the background and lets clicks through' : 'behind the text'} and never blocks reading.
-- ${video ? 'It plays without sound, loops, and has a poster picture for the first moment.' : s.moves === 'scroll' ? 'It stands still until the page scrolls. Scrolling drives it: frame 1 is the start of the scroll, frame 6 the end.' : 'It moves slowly by itself and leans a little toward the pointer.'}
+- It fills its section${video ? '' : `, sits ${s.over ? 'above the background and lets clicks through' : 'behind the text'}`} and never blocks reading.
+- ${video ? `It starts by itself, without sound, and begins again after ${long || 'the last frame'} without a jump.` : s.moves === 'scroll' ? `It stands still until the page scrolls. Scrolling drives it: frame 1 is the start of the scroll, frame ${n} the end.` : 'It moves slowly by itself and leans a little toward the pointer.'}
 - It pauses while it is off screen, and stands still for people who prefer reduced motion.
 
 How to build it
-${video ? '- Use a video element with autoplay, muted, loop and playsinline. Ask me for the file.\n- Keep the file under 5 MB, as MP4 and WebM.' : `- Use ${/three/i.test(s.engine || '') ? 'three.js, as the original does' : 'WebGL or canvas'}. If the storyboard shows a real object, ask me for a 3D model and use a simple shape until I send it.\n- Draw light, glow and colour in a shader, not with pictures.\n- Limit the pixel ratio to 2 and keep it at 60 frames a second on a normal laptop.`}
+${video ? `- Build it live with HTML, CSS and JavaScript. You do not have the video file, so do not answer with a video tag, a grey box or an empty frame.
+- Read the storyboard first. Every picture you see becomes its own layer, and every line of text becomes real text in the same place and size.
+- Follow the times above on one timeline. ${cuts > 0 ? `There ${cuts === 1 ? 'is 1 cut' : `are ${cuts} cuts`}: change the picture at once there. ` : ''}Let things slide, grow and fade between the frames, so it is smooth and not a slide show.
+- Until I send my own pictures, paint each one with gradients and simple shapes in the colours given. The movement must be visible the first time I open it.` : `- Use ${/three/i.test(s.engine || '') ? 'three.js, as the original does' : 'WebGL or canvas'}. If the storyboard shows a real object, ask me for a 3D model and use a simple shape until I send it.\n- Draw light, glow and colour in a shader, not with pictures.\n- Limit the pixel ratio to 2 and keep it at 60 frames a second on a normal laptop.`}
 - Match the storyboard in composition, light and mood. Use my own words, logo and objects.
+- Answer with one complete HTML file that runs by itself, so I can test it next to the original.
 `;
 }
 // Everything another person or an AI needs to rebuild it. `look` is what the element looks like, when we could read it.
@@ -178,8 +195,8 @@ function framerOverride(m) {
   return `import type { ComponentType } from "react"\n\nexport function with${pascal(m.id)}(Component): ComponentType {\n    return (props) => (\n        <Component\n            {...props}\n            ${body}\n        />\n    )\n}\n`;
 }
 const SKY = '#0f172a #1e293b #334155 #475569 #1e293b #0f172a #1e3a5f #155e75 #0e7490 #0891b2 #1d4ed8 #312e81 #312e81 #1d4ed8 #0891b2 #0e7490 #155e75 #1e3a5f #0f172a #1e293b #475569 #334155 #1e293b #0f172a'.split(' ');
-function sceneFor(m, target, code, cls) {
-  const fits = m.id === 'video-loop' ? 'Replace your-film.mp4 with the address of your own film.' : 'Change the colours on the first line of the script to your own.';
+function sceneFor(m, target, code, cls, film) {
+  const fits = m.id === 'video-loop' ? `Upload ${film || 'your film'} to your site, then put its address where the code says ${film || 'your-film.mp4'}.` : 'Change the colours on the first line of the script to your own.';
   if (target === 'wordpress') return [`<!-- wp:html -->\n${code}\n<!-- /wp:html -->\n`, 'html', `${cls}-wordpress.html`, ['Paste this on an empty line inside the section, in the block editor.', fits]];
   if (target === 'framer') return [`${code}\n`, 'html', `${cls}-framer.html`, ['Add an Embed component, choose HTML and paste this.', 'Place it behind the content and set its width and height to Fill.', fits]];
   if (target === 'wix') return [doc(code, m.name), 'html', `${cls}-wix.html`, ['Press Add Elements, then Embed Code, then Embed HTML, and paste this.', 'Stretch it and send it to the back.', fits]];
@@ -192,11 +209,11 @@ function figmaMotion(m) {
   const odd = m.frames.some((f) => f.clipPath || f.filter || f.strokeDashoffset), mid = m.frames.length > 2 ? m.frames.slice(1, -1).map((f, i) => `\nFrame between ${i + 1}\n- ${up(stateWords(f))}\n`).join('') : '';
   return `${m.name} in Figma\n\nFrame Start\n- ${up(stateWords(m.frames[0]))}\n${mid}\nFrame End\n- ${up(stateWords(m.frames.at(-1)))}\n\nConnection\n- Trigger: ${trigger}\n- Action: Navigate to the next frame\n- Animation: Smart animate\n- Curve: ${curve}\n- Duration: ${m.duration || 600}ms${mid ? ' in total, shared by all steps' : ''}\n${m.stagger ? `- More items: add a frame for each one, ${Math.round(m.stagger)}ms later\n` : ''}${m.iterations === -1 ? '- To repeat it: connect End back to Start with After delay\n' : ''}${/^(view|scroll)$/.test(m.trigger) ? '- Figma cannot start it when it scrolls into view. After delay plays it when the frame opens\n' : ''}${odd ? '- Smart animate covers position, size, opacity, rotation and fill. Show other changes with a mask or a second layer\n' : ''}`;
 }
-export function forMotion(m, target, { look, lifted, keep } = {}) {
-  const cls = motionClass(m), css = m.frames?.length || m.id === 'count-up' || RECIPES[m.id] ? motionCss(m) : '', js = motionJs(m) || (RECIPES[m.id]?.js && !m.frames?.length ? RECIPES[m.id].js : ''), recipe = !m.frames?.length && RECIPES[m.id], module = /^import /m.test(js), tag = `${css ? `<style>\n${css}\n</style>` : ''}${js ? `\n<script${module ? ' type="module"' : ''}>\n${module ? js.replace(/from "(lenis|lottie-web)"/, 'from "https://esm.sh/$1"') : js}\n</script>` : ''}`.trim(), notes = m.guessTiming ? ['The start state is exact. The time and speed curve are inferred, because they sit inside JavaScript. Use Record motion to measure them.'] : m.scene ? [m.id === 'video-loop' ? 'The film itself belongs to the site. Use your own file.' : 'A starting point, not the code of the site: a moving colour field in the colours of this scene. For the objects in it, use the AI prompt with the storyboard.'] : recipe && m.source !== 'Reference' ? ['Reconstructed. This is a standard way to build the effect, not the code of the site.'] : [], f = motionFacts(m), from = settings(m), to = goal(m), native = NATIVE[m.trigger];
-  const paint = (c) => c.replace('COLOURS_HERE', (m.scene?.palette || SKY).join(' '));
-  const done = (code, lang, file, steps) => ({ code: paint(code), lang, file, steps, notes });
-  if (recipe?.html && /-scene$|^video-loop$/.test(m.id) && !/^(prompt|page|css|js|react)$/.test(target)) return done(...sceneFor(m, target, `${recipe.html}\n${tag}`, cls));
+export function forMotion(m, target, { look, lifted, keep, film = '' } = {}) {
+  const cls = motionClass(m), css = m.frames?.length || m.id === 'count-up' || RECIPES[m.id] ? motionCss(m) : '', js = motionJs(m) || (RECIPES[m.id]?.js && !m.frames?.length ? RECIPES[m.id].js : ''), recipe = !m.frames?.length && RECIPES[m.id], module = /^import /m.test(js), tag = `${css ? `<style>\n${css}\n</style>` : ''}${js ? `\n<script${module ? ' type="module"' : ''}>\n${module ? js.replace(/from "(lenis|lottie-web)"/, 'from "https://esm.sh/$1"') : js}\n</script>` : ''}`.trim(), notes = m.guessTiming ? ['The start state is exact. The time and speed curve are inferred, because they sit inside JavaScript. Use Record motion to measure them.'] : m.scene ? [m.id === 'video-loop' ? 'The film belongs to the site you took it from. Use your own file before you publish, unless it is yours.' : 'A starting point, not the code of the site: a moving colour field in the colours of this scene. For the objects in it, use the AI prompt with the storyboard.'] : recipe && m.source !== 'Reference' ? ['Reconstructed. This is a standard way to build the effect, not the code of the site.'] : [], f = motionFacts(m), from = settings(m), to = goal(m), native = NATIVE[m.trigger];
+  const paint = (c) => { const t = c.replace('COLOURS_HERE', (m.scene?.palette || SKY).join(' ')); if (m.id !== 'video-loop') return t; const shape = m.scene?.w ? t.replace('aspect-ratio: 16 / 9', `aspect-ratio: ${m.scene.w} / ${m.scene.h}`) : t; return film ? shape.replace(/your-film\.mp4/g, film).replace(/ poster="your-poster\.webp"/g, '') : shape; };
+  const done = (code, lang, file, steps) => ({ code: paint(code), lang, file, steps: /^(html|page|react)$/.test(target) ? withFile(steps, paint(code), target, film) : steps, notes });
+  if (recipe?.html && /-scene$|^video-loop$/.test(m.id) && !/^(prompt|page|css|js|react)$/.test(target)) return done(...sceneFor(m, target, `${recipe.html}\n${tag}`, cls, film));
   const values = [from.length && `Start: ${from.join(', ')}`, to.length && `End: ${to.join(', ')}`, f.duration && `Duration ${f.duration}`, f.easing && `Easing ${f.easing}`, f.stagger && `Stagger ${f.stagger}`].filter(Boolean).join('. ');
   if (target === 'prompt' || !tag) return done(motionPrompt(m, look), 'text', `${cls}-prompt.txt`, ['Copy the prompt and paste it into your AI tool.', 'Say which element should move.']);
   if (target === 'js') return done(motionVanilla(m) + '\n', 'js', `${cls}.js`, [recipe ? 'Use it with the HTML and CSS from the other tabs.' : `Give your element the class “${cls}”.`, 'Load the file at the end of the page. No library needed' + (module ? ', apart from the one on the first line.' : '.')]);

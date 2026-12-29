@@ -7,6 +7,7 @@ export function leadOf(d) {
   // A section that lives from what is drawn behind it should say so.
   const scene = (d.motion || []).find((m) => m.scene && (m.scene.behind || m.scene.over || m.w * m.h > (d.rect?.w || 0) * (d.rect?.h || 0) * 0.3));
   if (scene && scene.ref === d.ref) return wear(scene);
+  if (scene && !d.section && /^(container|row|stack)$/.test(d.id) && !scene.behind && scene.w * scene.h > (d.rect?.w || 0) * (d.rect?.h || 0) * 0.5) return wear(scene); // a plain box around one film is that film
   if (scene && (d.section || PLAIN.has(d.id) || /^hero/.test(d.id))) return { ...d, name: `${d.name.replace(/ section$/i, '')} with a ${scene.name.replace(/^(?!3D)./, (c) => c.toLowerCase())}`, says: `${d.says} ${scene.says}`, why: [...(d.why || []), ...scene.why], partName: d.name };
   if (d.id === 'card' && glass) return { ...d, name: 'Glass card', aka: ['Glassmorphism card', 'Frosted glass card'], says: 'A card that looks like frosted glass. It blurs whatever sits behind it.', find: 'glassmorphism card', why: [...glass.why, ...(d.why || [])], partName: d.name };
   // Whatever sits in it, a strip that slides forever is a marquee. One piece of it is a marquee item.

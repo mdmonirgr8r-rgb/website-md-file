@@ -18,8 +18,8 @@ const tree = (files) => { const dirs = new Map(); for (const f of files) { const
 
 export const factsMd = (m) => `# ${m.name}\n\n${m.says}\n\n${factRows(m).map(([k, v]) => `- ${k}: ${v}`).join('\n')}\n- How sure: ${proofOf(m).label}. ${proofOf(m).text}\n`;
 // One motion: every code format, the prompt and the facts.
-export function motionFiles(m, { look, lifted } = {}) {
-  const out = []; for (const [t] of codeTargets(m)) { const o = forMotion(m, t, { look, lifted, keep: true }); if (o.code.trim()) out.push({ name: o.file, text: o.code }); }
+export function motionFiles(m, { look, lifted, film } = {}) {
+  const out = []; for (const [t] of codeTargets(m)) { const o = forMotion(m, t, { look, lifted, keep: true, film }); if (o.code.trim()) out.push({ name: o.file, text: o.code }); }
   out.push({ name: 'prompt.txt', text: motionPrompt(m, look) }, { name: 'about.md', text: factsMd(m) }); return out;
 }
 export function iconFiles(s) { const names = once(); return (s.icons || []).filter((x) => x.markup).slice(0, 120).map((i) => ({ name: `${names(kebab(i.hint || (i.logo ? 'logo' : 'icon')))}.svg`, text: `${cleanSvg(i.markup)}\n` })); }

@@ -20,7 +20,7 @@ const names = (zip) => execFileSync('unzip', ['-Z1', zip]).toString().trim().spl
 const inside = (zip, name) => execFileSync('unzip', ['-p', zip, name]).toString();
 
 test('first run explains the tools, once', { timeout: 40000 }, async () => {
-  const s = await start('known.html', { first: true }); assert.equal(await s.ui.locator('.how li').count(), 10); await s.ui.getByRole('button', { name: 'Got it' }).click(); await s.ui.waitForSelector('.tag-style', { timeout: 20000 });
+  const s = await start('known.html', { first: true }); assert.equal(await s.ui.locator('.how li').count(), 11); await s.ui.getByRole('button', { name: 'Got it' }).click(); await s.ui.waitForSelector('.tag-style', { timeout: 20000 });
   await s.ui.reload(); await s.ui.waitForSelector('.tag-style', { timeout: 20000 }); assert.equal(await s.ui.locator('.how').count(), 0); assert.deepEqual(s.bad, []);
 });
 
@@ -104,8 +104,33 @@ test('a selected section plays its scene, step by step, and hands it over', { ti
   assert.doesNotMatch(await ui.locator('.player-film .player-note').innerText(), /two pictures/, 'smooth after the click on the icon'); assert.equal(await ui.locator('.player-film .strip button').count(), 6);
   const board = await get(ui.locator('.film-take').getByRole('button', { name: 'Storyboard' })); assert.ok((await readFile(board.to)).length > 20000); const film = await get(ui.locator('.film-take').getByRole('button', { name: 'Video' })); assert.equal((await readFile(film.to)).subarray(0, 4).toString('hex'), '1a45dfa3');
   assert.match(await ui.locator('main').innerText(), /How to tell it works/); assert.ok(await ui.locator('main a[href^="https:"]').count() > 8);
-  const [test_] = await Promise.all([x.ctx.waitForEvent('page'), ui.getByRole('button', { name: 'Open and test it' }).click()]); await test_.waitForFunction(() => document.querySelector('canvas.scene')?.width > 10); await test_.close(); await p.bringToFront();
+  const [test_] = await Promise.all([x.ctx.waitForEvent('page'), ui.getByRole('button', { name: 'Open and test it' }).click()]); await test_.waitForFunction(() => /It moves, but it does not look like/.test(document.querySelector('.bench-result h2')?.textContent)); assert.match(await test_.locator('.bench-result').innerText(), /cannot be copied/); await test_.getByRole('button', { name: 'Rebuild it with your AI tool' }).click(); await test_.locator('textarea').waitFor(); await test_.close(); await p.bringToFront();
   await ui.getByRole('button', { name: 'Save', exact: true }).click(); await ui.getByText(/saved/i).first().waitFor(); const lib = await x.ctx.newPage(); lib.on('pageerror', (e) => bad.push(e.stack)); await lib.goto(`chrome-extension://${x.id}/library.html`); await lib.getByText('Hero with a 3D scene').first().click(); await lib.waitForSelector('.player-film'); assert.equal(await lib.locator('.player-film .strip button').count(), 6); assert.deepEqual(bad, []);
+});
+// ---- 0.4: a real video, and a test that tests
+const verdict = async (t) => { await t.waitForFunction(() => !/Running both|Waiting/.test(document.querySelector('.bench-result h2')?.textContent || 'Waiting'), null, { timeout: 15000 }); return (await t.locator('.bench-result').innerText()).replace(/\n+/g, ' | '); };
+const testOf = async (s, page, name = 'Open and test it') => { const [t] = await Promise.all([s.x.ctx.waitForEvent('page'), page.getByRole('button', { name }).click()]); t.on('pageerror', (e) => s.bad.push(e.stack)); await t.bringToFront(); return t; };
+const answer = async (t, text) => { await t.locator('textarea').fill(text); await t.getByRole('button', { name: 'Run it' }).click(); await t.waitForTimeout(300); return verdict(t); };
+test('a video comes as its own file, told second by second, and the test runs it beside the code', { timeout: 80000 }, async () => {
+  const s = await start('film.html'); await s.select('.viewer', 8, 8); await s.ui.waitForSelector('.player-film video', { timeout: 20000 }); assert.equal(await s.name(), 'Looping video'); assert.match(await s.ui.locator('.player-film .player-note').innerText(), /the video itself/);
+  const prompt = await s.ui.locator('.take .code').last().innerText(); assert.match(prompt, /second by second[\s\S]+slides to the left[\s\S]+Cut to a new picture[\s\S]+Cut to a new picture/); assert.match(prompt, /do not answer with a video tag, a grey box/); assert.doesNotMatch(prompt, /webkit-datetime|<video/);
+  await s.ui.getByRole('tab', { name: /whole component/ }).click(); await s.ui.getByRole('tab', { name: 'HTML', exact: true }).click(); const code = await s.ui.locator('.take .code').first().innerText(); assert.match(code, /<video[^>]+src="film\.webm"[^>]*>/); assert.match(code, / muted/); assert.doesNotMatch(code, /webkit|placeholder/);
+  const zip = await s.get(s.ui, s.ui.getByRole('button', { name: 'Download with video' })); tested(zip.to); assert.ok(names(zip.to).includes('film.webm')); assert.equal(execFileSync('unzip', ['-p', zip.to, 'film.webm']).compare(await readFile(new URL('./fixtures/film.webm', import.meta.url))), 0, 'the very same file');
+  const t = await testOf(s, s.ui), own = await verdict(t); assert.match(own, /^It works and looks like the original \| It runs without errors\. \| It moves\./); assert.ok(+own.match(/looks (\d+)%/)[1] >= 90, own); assert.deepEqual(s.bad, []); await t.close(); await s.p.bringToFront();
+  await s.ui.getByRole('button', { name: 'Save', exact: true }).click(); await s.ui.getByText(/saved/i).first().waitFor(); const lib = await s.library(); await lib.getByText('Looping video').first().click(); await lib.waitForSelector('.player-film video'); await lib.waitForFunction(() => document.querySelector('.player-film video').currentTime > 0.2); assert.deepEqual(s.bad, []);
+});
+test('the answer of an AI tool is run, measured, and sent back with what to fix', { timeout: 80000 }, async () => {
+  const s = await start('film.html'); await s.x.ctx.grantPermissions(['clipboard-read', 'clipboard-write']); await s.select('.viewer', 8, 8); await s.ui.waitForSelector('.player-film video', { timeout: 20000 }); const t = await testOf(s, s.ui, 'Test the answer'); await t.locator('textarea').waitFor();
+  const grey = await answer(t, 'Here it is:\n```html\n<div style="height:100vh;background:#888"></div>\n```'); assert.match(grey, /^Nothing moves yet/); assert.ok(+grey.match(/looks (\d+)%/)[1] < 60, grey);
+  await t.getByRole('button', { name: 'Copy what to fix' }).click(); const fix = await t.evaluate(() => navigator.clipboard.readText()); assert.match(fix, /Nothing moves[\s\S]+second by second[\s\S]+Cut to a new picture/);
+  assert.match(await answer(t, '<video autoplay loop><source src="your-video.mp4"></video>'), /^It only plays a video file, and it has none/);
+  assert.match(await answer(t, '```html\n<p>x</p><script>document.querySelector("#no").style.top = 0</script>\n```'), /^The code has an error \| .*Cannot read properties of null/);
+  await t.locator('textarea').fill('```jsx\nexport default function A() { return <div className="a" /> }\n```'); await t.getByRole('button', { name: 'Run it' }).click(); assert.match(await t.getByRole('alert').innerText(), /React code/);
+  await t.reload(); await t.waitForSelector('.bench-result');
+});
+test('copied parts look like the page they came from', { timeout: 80000 }, async () => {
+  const a = await start('scene.html'), b = await start('known.html'), one = async (s, sel, at) => { await s.select(sel, at, at); await s.ui.getByRole('tab', { name: /^The whole/ }).click(); await s.ui.getByRole('tab', { name: 'HTML', exact: true }).click(); const t = await testOf(s, s.ui); return verdict(t); };
+  const cards = await one(a, '.cards', 30), pill = await one(b, '.btn', 12); assert.match(cards, /^It works and looks like the original/); assert.ok(+cards.match(/looks (\d+)%/)[1] >= 95, cards); assert.match(pill, /^It runs\. Now try it with your pointer/); assert.ok(+pill.match(/looks (\d+)%/)[1] >= 88, pill); assert.deepEqual([...a.bad, ...b.bad], []);
 });
 test('without the click on the icon the film still comes, and says how to get a better one', { timeout: 60000 }, async () => {
   const s = await start('scene.html'); await s.ui.locator('.plan button').first().click(); await s.ui.waitForSelector('.player-film', { timeout: 15000 }); assert.match(await s.ui.locator('.player-film .player-note').innerText(), /two pictures a second\. Click the Whatsit icon/); assert.deepEqual(s.bad, []);

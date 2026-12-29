@@ -24,7 +24,7 @@ export async function putFolderBack({ folder, ids }) { if (!folder) return; awai
 export const SHELVES = [['site', 'Websites', 'globe'], ['section', 'Sections', 'section'], ['component', 'Components', 'component'], ['motion', 'Animations', 'motion'], ['recording', 'My Motion Recordings', 'film'], ['style', 'Design systems', 'palette'], ['extra', 'Effects and icons', 'layers']];
 const WHOLE = /^(hero|hero-split|logo-strip|bento|card-grid|pricing|testimonials|faq|stats|cta-band|footer|feature-split|features|timeline|gallery|newsletter|nav-bar|nav-sticky|nav-floating|announcement|section|page)$/;
 export const shelfOf = (i) => (i.kind === 'part' ? (i.data.section || (i.data.section === undefined && WHOLE.test(i.data.id)) ? 'section' : 'component') : /^(site|motion|recording|style)$/.test(i.kind) ? i.kind : 'extra');
-export const exportAll = async () => JSON.stringify({ app: 'whatsit', version: 1, exported: new Date().toISOString(), folders: await folders(), items: await all() });
+export const exportAll = async () => JSON.stringify({ app: 'whatsit', version: 1, exported: new Date().toISOString(), folders: await folders(), items: await all() }, (k, v) => (v instanceof Blob ? undefined : v));
 export async function importAll(text) {
   let d; try { d = JSON.parse(text); } catch { throw new Error('That file is not a Whatsit backup.'); }
   if (d?.app !== 'whatsit' || !Array.isArray(d.items)) throw new Error('That file is not a Whatsit backup.');

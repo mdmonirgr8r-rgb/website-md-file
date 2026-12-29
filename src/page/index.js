@@ -10,6 +10,7 @@ import { canReach, reach, sectionOf } from './select.js';
 import { nameBackground, nameEffects, namePart } from './identify.js';
 import { bare, byRef, clear, family, ownText, pathTo, px, rectOf, refOf, textOf } from './dom.js';
 import { glide, movesOf, scenesIn, wordBoxes } from './scenes.js';
+import { clipOf } from './clip.js';
 import { iconKey } from '../shared/iconkey.js';
 import { slug } from '../shared/colour.js';
 
@@ -126,7 +127,8 @@ const run = {
   describe: async (m) => describe(need(m)),
   async show(m) { const el = need(m); el.scrollIntoView({ block: el.offsetHeight > innerHeight ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); await new Promise((r) => setTimeout(r, 500)); outline(el, m.name || namePart(el).name); clearTimeout(run.timer); run.timer = setTimeout(() => !picking() && removeOverlay(), 2200); return { ok: true }; },
   async rect(m) { const el = need(m); if (m.scroll) { const r = el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) { el.scrollIntoView({ block: r.height > innerHeight ? 'start' : 'center', behavior: 'instant' }); await new Promise((r2) => setTimeout(r2, 350)); } } removeOverlay(); await settle(); return { ...rectOf(el), dpr: devicePixelRatio, vw: innerWidth, vh: innerHeight, ...(m.words && { words: wordBoxes(el) }) }; },
-  async lift(m) { const el = need(m); await loadPictures(el); const n = slug(namePart(el).name).split('-').slice(0, 2).join('-') || 'section'; const c = await css(), now = [...waitingMotion([el, ...el.querySelectorAll('*')]), ...gsapMotion((await world()).gsap)]; return lift(el, c, n, [...knownIn(el), ...now, ...(m.motions || [])]); },
+  async lift(m) { const el = need(m); await loadPictures(el); const n = slug(/^(Container|Row|Stack)$/.test(namePart(el).name) && el.querySelectorAll('video').length === 1 ? 'film' : namePart(el).name).split('-').slice(0, 2).join('-') || 'section'; const c = await css(), now = [...waitingMotion([el, ...el.querySelectorAll('*')]), ...gsapMotion((await world()).gsap)]; return lift(el, c, n, [...knownIn(el), ...now, ...(m.motions || [])]); },
+  clip: async (m) => clipOf(need(m), m.how),
   glide: async (m) => { removeOverlay(); return glide(need(m), m.ms || 4000); },
   figma: async (m) => toSvg(need(m), fetchData),
   look: (m) => lookOf(need(m)),

@@ -19,7 +19,7 @@ You need Chrome 120 or newer. Chrome does not allow any extension to run on its 
 
 1. Open any website and click the Whatsit icon. A panel opens beside the page and reads its style.
 2. Press **Select element** (or `Alt+Shift+W`, or right-click and choose **What is this called?**), then click what you like. The bar on the page switches to its container or the whole section. **Exit** or `Esc` stops it.
-3. Watch its motion in the panel: it plays, and six pictures show it from start to end. Press **Open and test it** to see the code run on an empty page.
+3. Watch its motion in the panel: it plays, and six pictures show it from start to end. Press **Open and test it**: the original and the code run side by side, and Whatsit measures how alike they are at six moments. Did an AI tool write the code? Paste its answer on the same page. You get a verdict and a message with what to fix.
 4. Pick a format, then copy it or download the file.
 5. Press **Save** and choose a folder.
 
@@ -28,6 +28,8 @@ To rebuild a whole page, use **Build a page like this** at the top of the Style 
 | Tool | What it is for |
 |---|---|
 | **Select element** | Takes a component, its container or a whole section, with its code, styles and motion |
+| **Video on the page** | Takes the video file itself, tells what happens in it second by second (cuts, slides, zooms, colours), and writes code that plays it. Your AI tool gets the same story and a storyboard with 12 pictures |
+| **Test page** | Runs the original and the code side by side, compares them, and shows errors, missing movement and how alike they look. Takes the HTML answer of any AI tool too |
 | **Film of the page** | Films a part that code draws live, such as a 3D scene, standing still, while scrolling or while the page loads. You can download it as a video or as a storyboard |
 | **Focus point** | Reads one exact pixel: its colour and every layer under it. It does not select a component |
 | **Record motion** | Measures an element while you hover, click or scroll. Nothing is recorded until you press Start. You can pause, go on, stop, then save or discard it |
@@ -51,7 +53,9 @@ To rebuild a whole page, use **Build a page like this** at the top of the Style 
 
 ## Limits
 
-- Canvas, WebGL, Lottie and video content is not copied, because code draws it and that code belongs to the site. You get its film, a storyboard, a prompt, and a moving colour field in the same colours as a starting point.
+- Whatsit cannot turn a video into live HTML by itself. You get the file, and a prompt with a storyboard for an AI tool. A video belongs to its owner, so use your own before you publish. Videos over 40 MB, and ones that cannot be read, are filmed from the page instead.
+- The comparison looks at colours by place and at movement. It does not read words or judge taste, so look at both sides too.
+- Canvas, WebGL and Lottie content is not copied, because code draws it and that code belongs to the site. You get its film, a storyboard, a prompt, and a moving colour field in the same colours as a starting point.
 - Smooth film needs one click on the Whatsit icon on that page, because Chrome only allows it after that. Without it, the film has about two pictures a second. The click counts until you leave the site.
 - A motion is marked **Read from the site**, **Measured**, **Partly inferred** or **Standard version**. Only the first is the site's own value.
 - When an element is too large to copy, the preview plays on a picture of it. When it is hidden, a plain shape shows the values. The panel says which one you see.
@@ -83,6 +87,8 @@ npm test
 ```
 
 `tabCapture` is used only to film the part you selected. The film stays in your browser.
+
+The test page runs pasted code in a sealed frame without access to the extension. If that code loads something from the internet, such as a font or a script, your browser fetches it.
 
 The browser tests (`npm run test:e2e`) load the built extension in Chromium and need Playwright. `npm run data` rebuilds the icon, colour and font lists in `src/data`.
 

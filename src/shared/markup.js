@@ -77,19 +77,29 @@ function stand(text, heading) {
 }
 const boxImage = (w, h) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w || 400}" height="${h || 300}"><rect width="100%" height="100%" fill="#d9dbdf"/><path d="M0 ${h} ${w} 0" stroke="#c3c6cc"/></svg>`)}`;
 
+// A video tag without a file shows nothing. The biggest video gets the file that comes with the code, the others a name to fill in.
+export function withFilm(tree, film, neutral) {
+  const all = [], area = (n) => (n.box?.[0] || 0) * (n.box?.[1] || 0), find = (n) => { if (typeof n !== 'object' || !n) return; if (n.tag === 'video') all.push(n); n.kids?.forEach(find); }; find(tree); if (!all.length) return tree;
+  const lead = all.reduce((a, b) => (area(b) > area(a) ? b : a)); let k = 1;
+  const walk = (n) => {
+    if (typeof n !== 'object' || !n) return n; if (n.tag !== 'video') return n.kids?.length ? { ...n, kids: n.kids.map(walk) } : n;
+    const attrs = { ...n.attrs }, usable = /^https?:/.test(attrs.src || ''); if (n === lead && film) { attrs.src = film; delete attrs.poster; } else if (neutral || !usable) { if (!neutral && !attrs.src && n.kids.length) return n; attrs.src = n === lead ? 'your-film.mp4' : `your-film-${++k}.mp4`; if (neutral || /^blob:/.test(attrs.poster || '')) attrs.poster = boxImage(...(n.box || [])); }
+    return { ...n, attrs, kids: [] };
+  };
+  return walk(tree);
+}
 // Same layout and styling, neutral text and pictures. This is what most people should publish.
-export function withPlaceholders(part) {
+export function withPlaceholders(part, film) {
   const swap = (n, heading = false) => {
     if (typeof n === 'string') return stand(n, heading);
     if (n.svg) return n;
     const attrs = { ...n.attrs };
     if (n.tag === 'img') { attrs.src = boxImage(...(n.box || [])); attrs.alt = 'Describe this picture'; }
     if (n.tag === 'a') attrs.href = '#';
-    if (n.tag === 'video') { delete attrs.src; attrs.poster = boxImage(...(n.box || [])); return { ...n, attrs, kids: [] }; }
     if (attrs['aria-label']) attrs['aria-label'] = 'Describe this action';
     return { ...n, attrs, kids: n.kids.map((k) => swap(k, heading || /^h[1-6]$/.test(n.tag))) };
   };
-  return { ...part, tree: swap(part.tree), css: part.css.map((b) => ({ ...b, css: b.css.replace(/url\("?https?:[^)]*\)/g, `url("${boxImage(800, 500)}")`) })) };
+  return { ...part, tree: withFilm(swap(part.tree), film, true), css: part.css.map((b) => ({ ...b, css: b.css.replace(/url\("?https?:[^)]*\)/g, `url("${boxImage(800, 500)}")`) })) };
 }
 
 // The texts and pictures a site owner will want to edit, in reading order.

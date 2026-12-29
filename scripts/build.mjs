@@ -11,7 +11,7 @@ const base = { bundle: true, target: 'chrome120', minify: !dev, legalComments: '
 await build({ ...base, entryPoints: [at('src/page/index.js')], outfile: at('dist/page.js'), format: 'iife' });
 await build({ ...base, entryPoints: [at('src/background.js')], outfile: at('dist/background.js'), format: 'esm' });
 await build({ ...base, entryPoints: [at('src/preview/index.js')], outfile: at('dist/preview.js'), format: 'iife' }); await cp(at('src/preview/index.html'), at('dist/preview.html'));
-const ui = ['panel', 'library'].filter((n) => existsSync(at(`src/${n}/index.jsx`)));
+const ui = ['panel', 'library', 'test'].filter((n) => existsSync(at(`src/${n}/index.jsx`)));
 if (ui.length) await build({ ...base, alias: { 'lucide-static/icons': at('node_modules/lucide-static/icons') }, entryPoints: Object.fromEntries(ui.map((n) => [n, at(`src/${n}/index.jsx`)])), outdir: at('dist'), format: 'esm', splitting: true, chunkNames: 'shared-[hash]' });
 for (const n of ui) await cp(at(`src/${n}/index.html`), at(`dist/${n}.html`));
 if (existsSync(at('src/assets/style.css'))) await cp(at('src/assets/style.css'), at('dist/style.css'));

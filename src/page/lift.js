@@ -19,6 +19,7 @@ const without = (css, other) => {
   return scratch.style.cssText;
 };
 
+const NEEDS = [[/^::(-webkit-(date|calendar|inner-spin|outer-spin|search|clear|textfield|contacts|credentials|meter|progress|slider|color|file))/, 'input,meter,progress'], [/^::?(placeholder|-webkit-input-placeholder|-ms-input)/, 'input,textarea'], [/^::file-selector-button/, 'input[type=file]'], [/^::backdrop/, 'dialog,[popover]'], [/^::(marker|-webkit-details-marker|details-content)/, 'li,summary,details']];
 const ROLE = { H1: 'title', H2: 'title', H3: 'heading', H4: 'heading', H5: 'heading', H6: 'heading', P: 'text', A: 'link', BUTTON: 'button', IMG: 'image', PICTURE: 'image', VIDEO: 'video', UL: 'list', OL: 'list', LI: 'item', INPUT: 'input', TEXTAREA: 'input', SELECT: 'input', LABEL: 'label', FORM: 'form', NAV: 'nav', HEADER: 'header', FOOTER: 'footer', FIGURE: 'figure', FIGCAPTION: 'caption', TABLE: 'table', TR: 'row', TD: 'cell', TH: 'cell', SPAN: 'span', STRONG: 'strong', EM: 'em', BLOCKQUOTE: 'quote' };
 function roleOf(el, cs) {
   if (el instanceof SVGElement) return el.tagName === 'svg' ? 'icon' : 'shape';
@@ -67,6 +68,7 @@ export function lift(root, css, name = 'section', motions = [], marks = null) {
     const { rule, parts, spec } = all[i];
     const last = parts[parts.length - 1];
     if (/^::(-webkit-scrollbar|selection|-moz)/.test(last.pe)) continue;
+    if (NEEDS.some(([re, sel]) => re.test(last.pe) && !root.matches(sel) && !root.querySelector(sel))) continue; // resets for fields that are not here
     const dynAt = parts.findIndex((p) => p.dyn.length);
     // Bare element rules (h1, a, *) stay as shared rules, which keeps the output short.
     if (parts.length === 1 && dynAt < 0 && /^(\*|[a-z][a-z0-9]*)$/i.test(last.base) && (!hasLayers || rule.layer !== Infinity)) {
@@ -139,7 +141,9 @@ export function lift(root, css, name = 'section', motions = [], marks = null) {
 
   // Root: what it used to inherit from the page around it.
   const rootCs = getComputedStyle(root), parentCs = getComputedStyle(root.parentElement || root);
-  let given = INHERITED.map((p) => [p, parentCs.getPropertyValue(p)]).filter(([p, v]) => v && v !== PLAIN[p] && !/^-webkit-auto$/.test(v)).map(([p, v]) => `${p}: ${v}`);
+  // "1.6" and "28.8px" read the same here, but only the number grows with a bigger heading. Pixels stay when a child of another size has the very same pixels.
+  const lh = [parseFloat(parentCs.lineHeight), parseFloat(parentCs.fontSize)], fixed = els.some((e) => { const c = getComputedStyle(e); return Math.abs(parseFloat(c.fontSize) - lh[1]) > 0.5 && Math.abs(parseFloat(c.lineHeight) - lh[0]) < 0.05; }), line = lh[0] > 0 && !fixed ? String(+(lh[0] / lh[1]).toFixed(3)) : parentCs.lineHeight;
+  let given = INHERITED.map((p) => [p, p === 'line-height' ? line : parentCs.getPropertyValue(p)]).filter(([p, v]) => v && v !== PLAIN[p] && !/^-webkit-auto$/.test(v)).map(([p, v]) => `${p}: ${v}`);
   let bgFrom = null;
   if (rootCs.backgroundColor === 'rgba(0, 0, 0, 0)' && rootCs.backgroundImage === 'none') {
     for (let p = root.parentElement; p; p = p.parentElement) { const b = getComputedStyle(p).backgroundColor; if (b !== 'rgba(0, 0, 0, 0)') { bgFrom = b; break; } }
@@ -293,7 +297,7 @@ export function lift(root, css, name = 'section', motions = [], marks = null) {
       if (el.id && ids.has(el.id)) attrs.id = el.id;
       if (tag === 'a') attrs.href = abs(el.getAttribute('href') || '#');
       if (tag === 'img') { attrs.src = abs(pictureOf(el)); attrs.alt = el.alt || ''; attrs.width = String(Math.round(r.width) || el.naturalWidth); attrs.height = String(Math.round(r.height) || el.naturalHeight); }
-      if (tag === 'video' || tag === 'source' || tag === 'iframe') { if (el.currentSrc || el.src) attrs.src = abs(el.currentSrc || el.src); if (el.poster) attrs.poster = abs(el.poster); }
+      if (tag === 'video' || tag === 'source' || tag === 'iframe') { if (el.currentSrc || el.src) attrs.src = abs(el.currentSrc || el.src); if (el.poster) attrs.poster = abs(el.poster); if (tag === 'video' && el.autoplay) attrs.muted = ''; } // browsers only start a film by themselves when it has no sound
       if (tag === 'canvas') { canvases++; tag = 'div'; attrs['data-note'] = 'canvas'; }
       if (tag.includes('-')) tag = 'div';
     }

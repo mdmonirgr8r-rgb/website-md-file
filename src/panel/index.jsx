@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ago, Button, favicon, host, Icon, IconButton, saveFile, saveZip, Tabs, Toast, toast as say, Tray } from '../ui/kit.jsx';
 import { asIcon, asLook, asMotion, Detail, IconArt, LookSample, MotionRow } from '../ui/detail.jsx';
 import { MotionSign } from '../ui/motion-sign.jsx';
-import { makeFilm, quickColours, slimFilm } from '../ui/film.js';
+import { boardSize, clipFile, clipFilm, makeFilm, quickColours, slimFilm } from '../ui/film.js';
 import { PageBuild } from '../ui/page-build.jsx';
 import { WebLinks } from '../ui/motion-view.jsx';
 import { RecordFlow, RecordingMeta } from '../ui/record-flow.jsx';
@@ -43,13 +43,14 @@ function App() {
   // The page can do one thing at a time: a picture, a film and a copy all need it to stand still.
   const line = useRef(Promise.resolve()), inLine = (work) => { const p = line.current.then(work); line.current = p.catch(() => {}); return p; };
   const open = (key) => now.current.stack.some((x) => x.key === key);
-  const shootFilm = (key, target, mode = 'place', auto = false) => {
+  const shootFilm = (key, target, mode = 'place', auto = false, video = null) => {
     const t = now.current.tab; let told = 0; change(key, (x) => ({ ...x, filmError: '', filming: { p: 0, wait: true, src: x.filming?.src || x.thumb } }));
     return inLine(async () => {
       if (!open(key)) return;
       try {
-        const f = await makeFilm(t, target, { mode, stop: () => !open(key), onFrame: (src, p) => { if (Date.now() - told > 140) { told = Date.now(); change(key, (x) => ({ ...x, filming: { p, src } })); } } });
-        const paint = (m) => (!m.scene ? m : mode === 'place' ? { ...m, scene: { ...m.scene, palette: f.palette, moves: f.moves } } : mode === 'scroll' && f.moves !== 'none' && m.scene.moves === 'none' ? { ...m, scene: { ...m.scene, moves: 'scroll' } } : m);
+        const opts = { mode, stop: () => !open(key), onFrame: (src, p) => { if (Date.now() - told > 140) { told = Date.now(); change(key, (x) => ({ ...x, filming: { p, src, file: !!video } })); } } };
+        const f = (video && (await clipFilm(t, video, opts))) || (open(key) && (await makeFilm(t, target, opts))); if (!f) return;
+        const paint = (m) => (!m.scene ? m : mode === 'place' ? { ...m, scene: { ...m.scene, palette: f.palette, moves: f.moves, story: f.story, board: boardSize(f), length: f.clip ? f.ms / 1000 : m.scene.length } } : mode === 'scroll' && f.moves !== 'none' && m.scene.moves === 'none' ? { ...m, scene: { ...m.scene, moves: 'scroll', story: f.story } } : m);
         if (auto && mode === 'place' && f.moves === 'none') setTimeout(() => shootFilm(key, target, 'scroll')); // a scene that waits for the scroll is filmed again while the page scrolls
         change(key, (x) => ({ ...x, film: f, filming: null, data: x.kind === 'part' ? { ...x.data, motion: x.data.motion.map(paint) } : x.kind === 'motion' ? paint(x.data) : x.data }));
       } catch (e) { change(key, (x) => ({ ...x, filming: null, filmError: e.message })); }
@@ -59,7 +60,7 @@ function App() {
   const fill = async (key, d) => {
     const t = now.current.tab, target = { ref: d.ref, sel: d.sel };
     try { const thumb = await inLine(() => shot(t, target)); change(key, (x) => ({ ...x, thumb })); } catch { /* no picture, the rest still works */ }
-    if (d.motion?.some((m) => m.scene)) shootFilm(key, target, 'place', true);
+    const drawn = d.motion?.find((m) => m.scene); if (drawn) shootFilm(key, target, 'place', true, drawn.id === 'video-loop' && { ref: drawn.ref, sel: drawn.sel });
     try { const lifted = await inLine(() => ask(t, 'lift', target)); change(key, (x) => ({ ...x, data: { ...x.data, lifted } })); } catch (e) { change(key, (x) => ({ ...x, data: { ...x.data, liftError: `This part could not be copied. ${e.message}` } })); }
   };
   const showPart = (d) => {
@@ -72,7 +73,8 @@ function App() {
   const stageOf = (m) => inLine(async () => { const t = now.current.tab, s = await ask(t, 'stage', { ref: m.ref, sel: m.sel, childRef: m.childRef, refs: m.refs, stagger: m.stagger, clipped: m.clipped }); if (s.big) { try { s.thumb = await shot(t, { ref: m.ref, sel: m.sel }); } catch { /* a plain shape stands in */ } } return s; });
   const copyPart = (s) => inLine(async () => { const t = now.current.tab, target = { ref: s.ref, sel: s.sel }; await ask(t, 'rect', { ...target, scroll: true }); const item = await ask(t, 'describe', target);
     if (item.motion?.some((m) => m.scene)) { const palette = await quickColours(t, target).catch(() => null); if (palette) item.motion = item.motion.map((m) => (m.scene ? { ...m, scene: { ...m.scene, palette } } : m)); }
-    return { item, lifted: await ask(t, 'lift', target) };
+    const video = item.motion?.find((m) => m.scene), film = video?.id === 'video-loop' ? await clipFile(t, { ref: video.ref, sel: video.sel }).catch(() => null) : null;
+    return { item, film, lifted: await ask(t, 'lift', target) };
   });
   const swap = async (to) => { try { const d = await ask(tab, 'relate', { ref: item.data.ref, sel: item.data.sel, way: to }); setStack((s) => s.slice(0, -1)); showPart(d); } catch (e) { say(e.message); } };
   const spot = async (m) => { try { const p = await pixelAt(now.current.tab, { ...m.at, vw: m.vw }); push({ kind: 'spot', name: 'Focus point', data: { ...p, layers: m.layers } }); } catch (e) { say(`The colour could not be read. ${e.message}`); push({ kind: 'spot', name: 'Focus point', data: { layers: m.layers } }); } };

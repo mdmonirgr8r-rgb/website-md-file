@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; import { transform } from 'esbuild';
 import { changes, cssEase, curveAt, CURVES, gsapEase, nameMotion, readSamples, readTransform } from '../src/shared/motion.js';
 import { contrast, colourName, hex, loadColourNames, parseColour } from '../src/shared/colour.js';
-import { printCss, printHtml, splitDecls, withPlaceholders } from '../src/shared/markup.js';
+import { printCss, printHtml, splitDecls, withFilm, withPlaceholders } from '../src/shared/markup.js';
 import { motionCss, motionFacts, motionGsap, motionReact } from '../src/shared/motioncode.js';
 import { builderTargets, codeTargets, partPrompt, forMotion, forPart, motionPrompt, TARGETS } from '../src/shared/targets.js';
 import { categoriesOf, checkOf, stepsOf, learnLinks, proofOf, searchLinks, searchMotions, standard } from '../src/shared/motionkit.js';
@@ -10,6 +10,8 @@ import { pageHtml, pagePrompt } from '../src/shared/sitekit.js';
 import { PROMPT_FOR, aimAt } from '../src/shared/promptfor.js';
 import { makeZip } from '../src/shared/zip.js';
 import { checkFile } from '../src/shared/exports.js';
+import { storyLines, storyOf, TH, TW } from '../src/shared/story.js';
+import { fixPrompt, GH, GW, judge, readAnswer } from '../src/shared/answer.js';
 import { fontInfo, loadGoogleFonts } from '../src/shared/sheet.js';
 import { NAMES } from '../src/shared/names.js';
 
@@ -174,4 +176,28 @@ test('one prompt and one file hold the whole page', () => {
 test('a prompt can be aimed at one tool, and Figma gets its own settings', () => {
   for (const [id, label] of PROMPT_FOR) { const t = aimAt('Do this.', id); id === 'any' ? assert.equal(t, 'Do this.') : assert.match(t, new RegExp(`^Do this\\.\\n\\nWhere it goes: ${label}\\n- `)); assert.doesNotMatch(t, /undefined|—/); }
   const f = forMotion({ ...rise, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }, 'figma').code; assert.match(f, /Frame Start\n- Invisible, 40px lower[\s\S]+Frame End\n- Fully visible[\s\S]+Custom bezier, 0\.22, 1, 0\.36, 1\n- Duration: 700ms/);
+});
+
+// ---- 0.4: what happens in a film, and the test of an answer
+const dots = (paint, w = TW, h = TH) => { const o = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o.set([...paint(x, y), 255], (y * w + x) * 4); return o; };
+test('a film is told as cuts, slides and stillness, with times', () => {
+  const film = [], stripes = (off, a, b) => dots((x) => ((Math.floor((x + off) / 6) % 2) ? a : b)); for (let i = 0; i < 40; i++) film.push({ t: i * 100, px: i < 20 ? stripes(i, [230, 220, 210], [120, 90, 70]) : dots(() => [30, 20, 60]) });
+  const s = storyOf(film, 4000); assert.equal(s.length, 2); assert.match(s[0].text, /slides to the left/); assert.deepEqual([s[0].from, s[0].to, s[1].from, s[1].to, s[1].cut], [0, 2000, 2000, 4000, true]); assert.match(s[1].text, /stands still/); assert.deepEqual(s[1].colours, ['#1e143c']);
+  assert.match(storyLines(s)[1], /^2\.0s to 4\.0s: Cut to a new picture\. The picture stands still\. Main colours #1e143c\.$/); assert.deepEqual(storyOf(film.slice(0, 3), 300), []); assert.deepEqual(storyLines(undefined), []);
+});
+test('an answer of an AI tool becomes one page, or says why not', () => {
+  const three = readAnswer('Sure!\n```html\n<div class="a"></div>\n```\n```css\n.a { color: red }\n```\n```js\nlet a = "$&";\n```').html; assert.match(three, /<style>\n\.a \{ color: red \}\n<\/style>[\s\S]+<div class="a">[\s\S]+<script>\nlet a = "\$&";/);
+  const whole = '<!doctype html><html><head><title>x</title></head><body><p>y</p></body></html>'; assert.equal(readAnswer(whole).html, whole); assert.equal(readAnswer('```html\n' + whole).html, whole, 'also when the last fence is missing');
+  assert.match(readAnswer('```jsx\nexport default function A() { return <div className="a" /> }\n```').error, /React code/); assert.match(readAnswer('I cannot do that.').error, /no HTML/); assert.match(readAnswer('  ').error, /Paste the answer/);
+});
+test('the comparison knows the same from the different, and says where', () => {
+  const flat = (c) => { const o = new Float32Array(GW * GH * 3); for (let i = 0; i < o.length; i++) o[i] = c[i % 3]; return o; }, film = [[240, 230, 220], [40, 30, 20], [200, 120, 60]].map(flat), grey = film.map(() => flat([136, 136, 136]));
+  const same = judge(film, film); assert.equal(same.alike, 100); assert.deepEqual(same.moves, [true, true]); assert.deepEqual(same.zones, []);
+  const part = judge(film, [film[0], film[0], film[0]]).alike, other = judge(film, [[0, 0, 255], [0, 255, 0], [0, 0, 255]].map(flat)).alike; assert.ok(part > other * 2 && part < 60, `${part} ${other}`);
+  const off = judge(film, grey); assert.ok(off.alike < 60, `${off.alike}`); assert.deepEqual(off.moves, [true, false]); assert.match(off.zones[0]?.place || 'Top left', /^(Top|Middle|Bottom) (left|centre|right)$/);
+  const say = fixPrompt({ errors: ['x is not defined'], moves: false, wantMove: true, alike: 28, zones: [{ place: 'Top left', want: '#ffffff', have: '#000000' }], story: ['0.0s to 1.0s: It zooms in.'], name: 'Looping video' }); for (const re of [/x is not defined/, /Nothing moves/, /28%/, /Top left: the original is #ffffff/, /second by second\n- 0\.0s/]) assert.match(say, re); assert.doesNotMatch(say, /undefined\n|—/); assert.match(fixPrompt({ empty: true, moves: true, alike: 97, name: 'A' }), /video tag, but there is no video file/);
+});
+test('a video tag gets its file, or an honest name to fill in', () => {
+  const v = (attrs, box = [600, 300]) => ({ tag: 'video', cls: 'v', attrs, box, kids: [] }), tree = { tag: 'div', cls: 'a', attrs: {}, kids: [v({ src: 'blob:https://a.b/1', autoplay: '' }), v({ src: 'https://a.b/small.mp4' }, [60, 30])] };
+  const own = withFilm(tree, 'film.mp4', false).kids; assert.equal(own[0].attrs.src, 'film.mp4'); assert.equal(own[1].attrs.src, 'https://a.b/small.mp4'); const none = withFilm(tree, '', false).kids; assert.equal(none[0].attrs.src, 'your-film.mp4'); assert.equal(tree.kids[0].attrs.src, 'blob:https://a.b/1', 'the original stays as it was');
 });

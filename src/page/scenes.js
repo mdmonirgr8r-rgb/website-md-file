@@ -34,12 +34,12 @@ export function scenesIn(root, libs = []) {
       // A fixed scene stays in the window, so it will stand behind a section that has not been scrolled to yet.
       const away = fixed && !area(cutTo(full)), mine = away ? { left: full.left, right: full.right, top: 0, bottom: Math.min(innerHeight, full.bottom - full.top) } : fixed ? cutTo(full) : full; if (!area(mine) || shared(mine, r) / area(mine) < 0.3) continue;
     } else if (root && root !== el && area(r) < area(full) * 0.04) continue;
-    const video = el.localName === 'video'; if (video && !(el.loop || el.autoplay || (el.muted && !el.controls))) continue;
+    const video = el.localName === 'video', alone = video && !(el.loop || el.autoplay || (el.muted && !el.controls)); if (alone && !(root && inside)) continue; // a video with a play button counts when it was selected
     const engine = video ? '' : (el.dataset.engine || '').replace(/\s*-\s*modified.*$/i, '').slice(0, 40) || (tool ? [tool.name, tool.version && `r${tool.version}`.replace(/^rr/, 'r')].filter(Boolean).join(' ') : ''), id = video ? 'video-loop' : engine ? 'webgl-scene' : 'canvas-scene';
-    const spot = root && !inside ? place(root, el, full) : { over: false, seen: true }, on = spot.over, n = NAMES[id]; if (!spot.seen) continue;
+    const spot = root && !inside ? place(root, el, full) : { over: false, seen: true }, on = spot.over, n = NAMES[alone ? 'video' : id]; if (!spot.seen) continue;
     out.push({ id, name: n.name, aka: n.aka, says: n.says, find: n.find, sure: 'sure', source: video ? 'Video' : 'Scene', trigger: 'loop', frames: [], iterations: -1, uses: 1, ref: refOf(el), sel: pathTo(el), what: n.name, on: '', w: Math.round(r.width), h: Math.round(r.height), top: r.top + scrollY,
-      why: [video ? 'It is a video element that plays by itself.' : 'It is a canvas element, so JavaScript draws every frame.', engine && `It is drawn by ${engine}.`, !inside && `It lies ${on ? 'over' : 'behind'} this part of the page.`].filter(Boolean),
-      scene: { engine, w: Math.round(r.width), h: Math.round(r.height), fixed, over: on, behind: !on && (!inside || px(getComputedStyle(el).zIndex) < 0 || getComputedStyle(el).position === 'absolute' || fixed), length: video && Number.isFinite(el.duration) ? el.duration : 0 } });
+      why: [video ? alone ? 'It is a video element that waits for a click.' : 'It is a video element that plays by itself.' : 'It is a canvas element, so JavaScript draws every frame.', engine && `It is drawn by ${engine}.`, !inside && `It lies ${on ? 'over' : 'behind'} this part of the page.`].filter(Boolean),
+      scene: { engine, w: Math.round(r.width), h: Math.round(r.height), fixed, radius: getComputedStyle(el).borderTopLeftRadius, over: on, behind: !on && (!inside || px(getComputedStyle(el).zIndex) < 0 || getComputedStyle(el).position === 'absolute' || fixed), length: video && Number.isFinite(el.duration) ? el.duration : 0 } });
   }
   // Two layers of the same size are one scene to a reader. Biggest first.
   return out.sort((a, b) => b.w * b.h - a.w * a.h).filter((m, i, a) => a.findIndex((x) => x.id === m.id && Math.abs(x.w - m.w) < 8 && Math.abs(x.h - m.h) < 8 && Math.abs(x.top - m.top) < 8) === i).slice(0, 4);

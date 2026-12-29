@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Whatsit",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Point at anything on a website, learn what it is called, and take its style, code or motion to your own site.",
   "minimum_chrome_version": "120",
   "icons": {
@@ -37,6 +37,9 @@
     "pages": [
       "preview.html"
     ]
+  },
+  "content_security_policy": {
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https:; child-src 'self' blob: https:;"
   },
   "commands": {
     "point": {

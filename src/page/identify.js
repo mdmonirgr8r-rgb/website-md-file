@@ -79,7 +79,8 @@ export function namePart(el) {
   if ((cs.display.includes('flex') || cs.display.includes('grid')) && kids.length >= 2 && kids.length <= 6 && r.height < 70 && px(cs.borderTopLeftRadius) >= 6 && !clear(cs.backgroundColor) && kids.every((k) => /^(button|a|label|div)$/.test(k.localName) && textOf(k, 30)) && kids.filter((k) => !clear(getComputedStyle(k).backgroundColor)).length === 1) return say('segmented', [`${kids.length} options share one rounded box.`, 'Only one of them is filled.']);
 
   const boxed = !clear(cs.backgroundColor) || cs.backgroundImage !== 'none' || px(cs.borderTopWidth) > 0 || cs.boxShadow !== 'none';
-  if (boxed && r.width > 120 && r.height > 70 && r.width < innerWidth * 0.92) return say('card', [px(cs.borderTopLeftRadius) > 0 && `Its corners are ${cs.borderTopLeftRadius} round.`, cs.boxShadow !== 'none' && 'It has a shadow.', px(cs.borderTopWidth) > 0 && 'It has a border.', 'It groups its content in one box.']);
+  const onlyFilm = !textOf(el, 20) && el.querySelectorAll('video,canvas').length === 1 && !el.querySelector('img,svg'); // a coloured frame around one film groups nothing
+  if (boxed && !onlyFilm && r.width > 120 && r.height > 70 && r.width < innerWidth * 0.92) return say('card', [px(cs.borderTopLeftRadius) > 0 && `Its corners are ${cs.borderTopLeftRadius} round.`, cs.boxShadow !== 'none' && 'It has a shadow.', px(cs.borderTopWidth) > 0 && 'It has a border.', 'It groups its content in one box.']);
 
   if (tag === 'a' && r.height > 130 && r.width > 140 && (kids.length || text)) return say('card', ['The whole box can be clicked.', 'It groups its content in one box.']);
   if (tag === 'a') return say('link', ['It is a link inside text.']);

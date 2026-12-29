@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { Button, Code, CopyButton, Icon, Tray, saveFile, saveZip, toast } from './kit.jsx';
 import { usePromptFor } from './prompt-for.jsx';
-import { openTest } from './test-page.js';
+import { openPage } from './test-page.js';
 import { kebab } from './packs.js';
 import { pageHtml, pagePrompt, partFiles } from '../shared/sitekit.js';
 import { designMd } from '../shared/sheet.js';
@@ -13,13 +13,14 @@ export function PageBuild({ sheet, copy, open, home }) {
   const [seen, setSeen] = useState(false), [job, setJob] = useState(null), got = useRef(null), plain = useMemo(() => pagePrompt(sheet), [sheet]), [prompt, where] = usePromptFor(plain), list = sheet.sections, moves = list.reduce((a, s) => a + (s.moves?.length || 0), 0);
   const collect = async () => {
     if (got.current?.sheet === sheet) return got.current.parts; const parts = [], missed = [];
-    for (const [i, s] of list.slice(0, 24).entries()) { setJob({ at: i + 1, of: Math.min(24, list.length) }); try { const { item, lifted } = await copy(s); parts.push({ item: { ...item, name: item.partName || item.name }, lifted }); } catch { missed.push(s.name); } }
+    for (const [i, s] of list.slice(0, 24).entries()) { setJob({ at: i + 1, of: Math.min(24, list.length) }); try { const { item, film, lifted } = await copy(s); parts.push({ item: { ...item, name: item.partName || item.name, ...(film && { film: { ...film, file: film.file.replace('.', `-${i + 1}.`) } }) }, lifted }); } catch { missed.push(s.name); } }
     await home(); if (!parts.length) throw new Error('No section could be copied. Reload the page and scan it again.'); if (missed.length) toast(`Copied ${parts.length} sections. Not copied: ${missed.slice(0, 3).join(', ')}.`); got.current = { sheet, parts }; return parts;
   };
+  const films = (p) => Object.fromEntries(p.filter((x) => x.item.film).map((x) => [x.item.film.file, x.item.film.clip]));
   const run = (work) => async () => { try { await work(await collect()); } catch (e) { toast(e.message); } finally { setJob(null); } };
-  const test = run((p) => openTest(pageHtml(sheet, p, { keep: true })));
+  const test = run((p) => openPage(pageHtml(sheet, p, { keep: true }), films(p)));
   const pack = run((p) => saveZip(`${kebab(sheet.host)}-page`, [
-    { name: 'index.html', text: pageHtml(sheet, p) }, { name: 'page-prompt.txt', text: prompt }, { name: 'DESIGN.md', text: designMd(sheet, { full: true }) },
+    { name: 'index.html', text: pageHtml(sheet, p) }, ...Object.entries(films(p)).map(([name, text]) => ({ name, text })), { name: 'page-prompt.txt', text: prompt }, { name: 'DESIGN.md', text: designMd(sheet, { full: true }) },
     ...p.flatMap(({ item, lifted }, i) => [partFiles([{ item, lifted }], 'html')[0], forPart(item, lifted, 'react')].map((o) => ({ name: `sections/${two(i + 1)}-${kebab(item.name)}/${o.file}`, text: o.code }))),
     { name: 'README.md', text: `# A page in the style of ${sheet.site}\n\n- \`index.html\` is the whole page, section by section, with its motion. Open it in a browser. Texts and pictures are neutral, ready for yours.\n- \`page-prompt.txt\` asks an AI tool to build the same page. Fill in the two lines about your business first.\n- \`DESIGN.md\` holds the colours, type and rules.\n- \`sections/\` has every section on its own, as HTML and React.\n\nScenes drawn on a canvas cannot be copied. \`index.html\` has a moving field in the same colours where they stood. Select the section in Whatsit to get its film and a storyboard for an AI tool.\n` },
   ]));

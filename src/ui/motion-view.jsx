@@ -3,12 +3,13 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Button, Code, CopyButton, Icon, Note, Tabs, Tray, saveFile, saveZip } from './kit.jsx';
 import { canPlay, canTry, Player, TryIt } from './player.jsx';
 import { kebab, motionFiles } from './packs.js';
-import { builderTargets, codeTargets, forMotion } from '../shared/targets.js';
+import { builderTargets, codeTargets, filmName, forMotion } from '../shared/targets.js';
 import { usePromptFor } from './prompt-for.jsx';
 import { examplesFor, similarParts } from '../shared/examples.js';
 import { FilmView } from './film-view.jsx';
-import { storyboard } from './film.js';
+import { boardSize, storyboard } from './film.js';
 import { openTest } from './test-page.js';
+import { filesOf, motionTest } from './test-make.js';
 import { categoriesOf, checkOf, factRows, learnLinks, LEVELS, proofOf, searchLinks, stepsOf } from '../shared/motionkit.js';
 import { CURVES, curveAt } from '../shared/motion.js';
 
@@ -31,30 +32,32 @@ export function MotionFacts({ m }) {
     <Note>{p.text}</Note></>;
 }
 const last = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
-export function MotionCode({ m, stage, tall, bare }) {
+export function MotionCode({ m, stage, tall, bare, item = {} }) {
   const code = codeTargets(m), build = builderTargets(m), all = [...code, ...build], [pick, set] = useState(() => (all.some((t) => t[0] === last('motion-code')) ? last('motion-code') : m.scene ? 'page' : 'css')), [words, setWords] = useState(false);
   if (!all.length) { const no = <p class="soft">This motion could not be read well enough to write code for it. Press Record motion and play it once, then the values can be measured.</p>; return bare ? no : <Tray title="Code">{no}</Tray>; }
-  const now = all.some((t) => t[0] === pick) ? pick : all[0][0], group = code.some((t) => t[0] === now) ? 'code' : 'build', choose = (t) => { set(t); keep('motion-code', t); };
-  const out = useMemo(() => { try { return forMotion(m, now, { look: stage?.look, lifted: stage?.lifted, keep: words }); } catch (e) { console.error(e); return null; } }, [m, now, stage, words]);
+  const film = m.id === 'video-loop' ? filmName(item) : '', now = all.some((t) => t[0] === pick) ? pick : all[0][0], group = code.some((t) => t[0] === now) ? 'code' : 'build', choose = (t) => { set(t); keep('motion-code', t); };
+  const out = useMemo(() => { try { return forMotion(m, now, { look: stage?.look, lifted: stage?.lifted, keep: words, film }); } catch (e) { console.error(e); return null; } }, [m, now, stage, words, film]);
   const groups = <Tabs items={[['code', 'Code'], ['build', 'Site builders']]} value={group} onChange={(g) => choose((g === 'code' ? code : build)[0][0])} label="Kind of code" />;
-  const test = () => openTest(forMotion(m, 'page', { look: stage?.look, lifted: stage?.lifted, keep: true }).code);
+  const test = () => openTest(() => motionTest(m, stage, item, { start: 'code' })), withFilm = film && out?.code.includes(film);
+  const load = async () => (withFilm ? saveZip(kebab(m.name), [{ name: out.file, text: out.code }, ...Object.entries(await filesOf(item)).map(([name, text]) => ({ name, text }))]) : saveFile(out.file, out.code));
   const body = <div class="take">{bare && groups}
     <Tabs wrap items={group === 'code' ? code : build} value={now} onChange={choose} label="Format" />
     {!out ? <Note tone="warn">This format could not be written. Try another one.</Note> : <>
       <ol class="steps">{out.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-      <div class="take-code"><Code text={out.code} max={tall ? 420 : 240} /><div class="take-bar"><CopyButton primary text={out.code}>Copy code</CopyButton><Button icon="download" onClick={() => saveFile(out.file, out.code)}>Download</Button></div></div>
-      <div class="test"><Button icon="external" onClick={test}>Open and test it</Button><p><b>How to tell it works.</b> {checkOf(m)}</p></div>
+      <div class="take-code"><Code text={out.code} max={tall ? 420 : 240} /><div class="take-bar"><CopyButton primary text={out.code}>Copy code</CopyButton><Button icon="download" onClick={load}>{withFilm ? 'Download with video' : 'Download'}</Button></div></div>
+      <div class="test"><Button icon="external" onClick={test}>Open and test it</Button><p><b>How to tell it works.</b> {checkOf(m)} The original runs next to it, and Whatsit compares both.</p></div>
       {out.lifted !== undefined && now === 'page' && stage?.lifted && <label class="toggle"><input type="checkbox" checked={words} onChange={(e) => setWords(e.currentTarget.checked)} /><span>Keep the original words and pictures<small>Off: you get neutral text and grey pictures, ready for your own.</small></span></label>}
       {out.notes.map((n) => <Note key={n}>{n}</Note>)}</>}
-    <Button icon="archive" onClick={() => saveZip(`${kebab(m.name)}-motion`, motionFiles(m, { look: stage?.look, lifted: stage?.lifted }))}>Download every format</Button>
+    <Button icon="archive" onClick={async () => saveZip(`${kebab(m.name)}-motion`, [...motionFiles(m, { look: stage?.look, lifted: stage?.lifted, film }), ...(film ? Object.entries(await filesOf(item)).map(([name, text]) => ({ name, text })) : [])])}>Download every format</Button>
   </div>;
   return bare ? body : <Tray title="Code" aside={groups}>{body}</Tray>;
 }
-export function MotionPrompt({ m, stage, tall, film }) {
+export function MotionPrompt({ m, stage, tall, film, item = {} }) {
   const out = useMemo(() => forMotion(m, 'prompt', { look: stage?.look }), [m, stage]), [text, where] = usePromptFor(out.code);
   return <Tray title="AI recreation prompt"><div class="take"><p class="soft">{m.scene ? 'Paste it into Claude, ChatGPT, Cursor, v0 or Lovable, and attach the storyboard. Together they show what it looks like and how it moves.' : 'Paste it into Claude, ChatGPT, Cursor, v0 or Lovable. It carries the look, the timing and the rules for other screens.'}</p>{where}
-    {m.scene && film && <Button icon="download" onClick={async () => saveFile(`${kebab(m.name)}-storyboard.png`, await storyboard(film, m.name))}>Download the storyboard</Button>}
-    <div class="take-code"><Code text={text} max={tall ? 360 : 200} /><div class="take-bar"><CopyButton primary text={text}>Copy prompt</CopyButton><Button icon="download" onClick={() => saveFile(`${kebab(m.name)}-prompt.txt`, text)}>Download</Button></div></div></div></Tray>;
+    {m.scene && film && <Button icon="download" onClick={async () => saveFile(`${kebab(m.name)}-storyboard.png`, await storyboard(film, m.name))}>Download the storyboard, {boardSize(film)} pictures</Button>}
+    <div class="take-code"><Code text={text} max={tall ? 360 : 200} /><div class="take-bar"><CopyButton primary text={text}>Copy prompt</CopyButton><Button icon="download" onClick={() => saveFile(`${kebab(m.name)}-prompt.txt`, text)}>Download</Button></div></div>
+    <div class="test"><Button icon="external" onClick={() => openTest(() => motionTest(m, stage, item, { prompt: out.code, start: 'answer' }))}>Test the answer</Button><p><b>Did your AI tool get it right?</b> Paste its answer on the test page. It runs next to the original and says what differs.</p></div></div></Tray>;
 }
 export const WebLinks = ({ q, m }) => <ul class="links">{searchLinks(q, m).map((l) => <li key={l.id}><a href={l.url} target="_blank" rel="noreferrer"><b>{l.label}</b><small>{l.why}</small><Icon name="external" size={13} /></a></li>)}</ul>;
 const Ref = ({ name, site, url }) => <li><a href={url} target="_blank" rel="noreferrer"><b>{name}</b><small>{site}</small><Icon name="external" size={13} /></a></li>;
@@ -94,6 +97,6 @@ export function MotionView({ item, live, wide, side }) {
   const seen = <MotionStage m={m} item={item} live={live} stage={stage} waiting={wait} tall={wide} />;
   const facts = <Tray title="How it moves" aside={<Proof m={m} />}><Steps m={m} /><MotionFacts m={m} />{inferred && <div class="callout"><p>The time and speed are inferred. Record it once and they will be measured.</p><Button small icon="record" onClick={live.record}>Record it</Button></div>}</Tray>;
   const why = item.why?.filter(Boolean).length > 0 && <Tray title="Why this name"><ul class="why">{item.why.filter(Boolean).slice(0, 5).map((w) => <li key={w}>{w}</li>)}</ul></Tray>;
-  const take = <><MotionCode m={m} stage={stage} tall={wide} /><MotionPrompt m={m} stage={stage} tall={wide} film={item.film} /></>, more = <Similar m={m} item={ref ? null : item} />;
+  const take = <><MotionCode m={m} stage={stage} tall={wide} item={item} /><MotionPrompt m={m} stage={stage} tall={wide} film={item.film} item={item} /></>, more = <Similar m={m} item={ref ? null : item} />;
   return wide ? <div class="detail detail-wide"><div class="col">{tag}{seen}{facts}{why}{side}</div><div class="col">{take}{more}</div></div> : <div class="detail">{tag}{seen}{facts}{take}{more}{why}{side}</div>;
 }
