@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whatsit: learn the name of anything on a website, then take its code</title>
+<meta name="description" content="Whatsit is a free Chrome extension. Point at any card, gradient, icon or animation on a website to learn what it is called and copy code for your own site.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400..800&display=swap">
+<link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Inter;src:url(/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{
+  --ink:#15171c;--ink-2:#2a2e37;--mute:#5b606b;--faint:#8a909b;
+  --bg:#fff;--tray:#f4f5f8;--line:#e3e6ec;--line-2:#d3d7df;
+  --sel:#2f6bff;--sel-tint:rgba(47,107,255,.09);
+  --margin:#f6b26b;--margin-t:#fde7cf;--pad:#8fc27a;--pad-t:#e0efd6;--box:#6fa8dc;--box-t:#d9e8f6;
+  --display:"Funnel Display",Inter,system-ui,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --gap:clamp(20px,5vw,64px);--ease:cubic-bezier(.16,1,.3,1)
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;interpolate-size:allow-keywords}
+body{margin:0;font:400 17px/1.6 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:inherit;text-underline-offset:3px;text-decoration-color:var(--line-2)}a:hover{text-decoration-color:currentColor}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--sel);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 var(--gap)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:0 22px;border-radius:12px;border:1px solid transparent;font-weight:560;font-size:16px;text-decoration:none;cursor:pointer;transition:background .14s,border-color .14s,transform .12s}
+.btn:active{transform:scale(.98)}
+.btn svg{width:19px;height:19px;flex:none}
+.btn-main{background:var(--ink);color:#fff}.btn-main:hover{background:var(--ink-2)}
+.btn-soft{background:#fff;border-color:var(--line-2)}.btn-soft:hover{border-color:var(--ink)}
+.note{font-size:14px;color:var(--mute)}
+
+/* Header */
+.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid transparent;transition:border-color .2s}
+.top.scrolled{border-color:var(--line)}
+.top .wrap{display:flex;align-items:center;gap:28px;height:68px;font-size:15px}
+.brand{display:flex;align-items:center;gap:10px;font:650 19px/1 var(--display);letter-spacing:-.01em;text-decoration:none;margin-right:auto}.brand img{width:30px;height:30px}
+.top nav{display:flex;gap:26px}.top nav a{text-decoration:none;color:var(--mute)}.top nav a:hover{color:var(--ink)}
+.top .btn{min-height:40px;padding:0 16px;font-size:15px;border-radius:10px}
+
+/* Hero */
+.hero{padding-block:clamp(48px,8vw,104px) clamp(36px,5vw,56px);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px var(--gap);align-items:end}
+h1{font:700 clamp(46px,7.4vw,100px)/.96 var(--display);letter-spacing:-.04em;text-wrap:balance}
+.lede{font-size:clamp(17px,1.45vw,20px);line-height:1.55;color:var(--ink-2);max-width:46ch}
+.get{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.hero .note{margin-top:14px}
+
+/* The demo */
+.demo{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(300px,1fr);border:1px solid var(--line-2);border-radius:22px;overflow:hidden;background:#fff;box-shadow:0 1px 0 rgba(21,23,28,.04),0 30px 60px -30px rgba(21,23,28,.28)}
+.chrome{grid-column:1/-1;display:flex;align-items:center;gap:14px;height:46px;padding:0 16px;background:var(--tray);border-bottom:1px solid var(--line)}
+.dots{display:flex;gap:7px}.dots i{width:11px;height:11px;border-radius:50%;background:var(--line-2)}
+.url{flex:1;max-width:420px;height:28px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:8px;background:#fff;border:1px solid var(--line);font-size:13px;color:var(--mute)}
+.url svg{width:13px;height:13px}
+.ext{margin-left:auto;display:flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 6px;border-radius:8px;background:#fff;border:1px solid var(--sel);font-size:13px;font-weight:560}.ext img{width:18px;height:18px}
+
+.stage{position:relative;padding:18px;background:#fbfbfc;cursor:crosshair;min-width:0}
+.site{position:relative;display:grid;gap:12px;font-size:14px}
+.site [data-w]{position:relative}
+.s-nav{display:flex;align-items:center;gap:18px;padding:10px 12px 10px 16px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.s-nav b{font:700 16px var(--display);margin-right:auto}.s-nav span{color:var(--mute);font-size:13px}
+.s-nav .s-pill{padding:8px 16px;border-radius:99px;background:var(--ink);color:#fff;font-size:13px;font-weight:560}
+.s-hero{display:grid;grid-template-columns:1.05fr 1fr;gap:12px}
+.s-copy{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:22px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.s-grad{align-self:flex-start;font:800 clamp(30px,3.6vw,46px)/1.02 var(--display);letter-spacing:-.04em;background:linear-gradient(100deg,#ff7a2f,#e5407f 50%,#6b4cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.s-copy p{color:var(--mute);font-size:13px;line-height:1.5;max-width:30ch}
+.s-faces{align-self:flex-start;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mute)}
+.s-faces span{display:flex}.s-faces i{width:30px;height:30px;border-radius:50%;border:2px solid #fff;margin-left:-9px}.s-faces i:first-child{margin-left:0}
+.s-faces i:nth-child(1){background:linear-gradient(#9cc8ee 58%,#2f5f86 0)}.s-faces i:nth-child(2){background:linear-gradient(#f7c37b 58%,#b4552d 0)}.s-faces i:nth-child(3){background:linear-gradient(#bfdcc0 58%,#4c7a51 0)}.s-faces i:nth-child(4){background:linear-gradient(#dccaf0 58%,#6b4c93 0)}
+.s-mesh{min-height:236px;border-radius:14px;display:grid;place-items:center;background:radial-gradient(at 18% 20%,#ffb46e 0,transparent 52%),radial-gradient(at 85% 12%,#7cb9ff 0,transparent 50%),radial-gradient(at 75% 90%,#f27ba9 0,transparent 55%),radial-gradient(at 12% 92%,#8f7dff 0,transparent 50%),#ffd9c3}
+.s-glass{width:min(210px,74%);padding:16px 18px;border-radius:18px;background:rgba(255,255,255,.32);border:1px solid rgba(255,255,255,.66);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 12px 30px rgba(70,30,60,.16);font-size:12px}
+.s-glass b{display:block;font:600 40px/1.1 var(--display);letter-spacing:-.04em}
+.s-bento{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px}
+.s-bento>div{min-height:104px;padding:14px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.s-bento small{display:block;font-size:12px;color:var(--mute)}.s-bento strong{font:700 26px var(--display);letter-spacing:-.03em}
+.s-bones{display:grid;gap:9px;align-content:center}.s-bones i{display:block;height:11px;border-radius:6px;background:linear-gradient(90deg,#e7e9ee 30%,#f8f9fb 50%,#e7e9ee 70%) 0 0/300% 100%;animation:sheen 1.8s linear infinite}.s-bones i:nth-child(2){width:84%}.s-bones i:nth-child(3){width:58%}
+@keyframes sheen{from{background-position:150% 0}to{background-position:-150% 0}}
+.s-belt{height:48px;overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:12px;-webkit-mask:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.s-belt>span{display:flex;width:max-content;height:100%;align-items:center;animation:belt 24s linear infinite}
+.s-belt b{padding-right:40px;font:650 16px var(--display);color:#9097a3;white-space:nowrap}
+@keyframes belt{to{transform:translateX(-50%)}}
+
+.sel{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;border:1.5px solid var(--sel);background:var(--sel-tint);border-radius:6px;opacity:0;transition:transform .26s var(--ease),width .26s var(--ease),height .26s var(--ease),opacity .2s}
+.sel.on{opacity:1}
+.sel span{position:absolute;left:-1.5px;bottom:100%;margin-bottom:5px;display:flex;gap:8px;white-space:nowrap;padding:4px 8px;border-radius:6px;background:var(--sel);color:#fff;font-size:12px;font-weight:560;line-height:1.3}
+.sel span em{font-style:normal;opacity:.75;font-variant-numeric:tabular-nums}
+.sel.low span{bottom:auto;top:100%;margin:5px 0 0}
+
+.panel{display:flex;flex-direction:column;border-left:1px solid var(--line);background:#fff;min-width:0}
+.p-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+.p-head img{width:22px;height:22px}
+.p-head .live{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12px;font-weight:500;color:var(--mute)}
+.p-head .live i{width:8px;height:8px;border-radius:50%;background:var(--sel);box-shadow:0 0 0 3px var(--sel-tint)}
+.answer{padding:22px 20px 18px}
+.answer small{font-size:13px;color:var(--mute)}
+.answer strong{display:block;margin:2px 0 8px;font:700 clamp(28px,2.6vw,36px)/1.05 var(--display);letter-spacing:-.03em}
+.answer .aka{font-size:14px;color:var(--mute)}
+.answer .says{margin-top:12px;font-size:15px;line-height:1.5;color:var(--ink-2);text-wrap:pretty}
+.answer>div{animation:swap .3s var(--ease)}
+@keyframes swap{from{opacity:0;transform:translateY(5px)}}
+.tabs{display:flex;gap:4px;margin:0 20px;padding:4px;border-radius:10px;background:var(--tray)}
+.tabs button{flex:1;height:32px;border:0;border-radius:7px;background:none;font-size:13px;font-weight:560;color:var(--mute);cursor:pointer}
+.tabs button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(21,23,28,.12)}
+pre{margin:10px 20px 0;padding:14px 16px;min-height:132px;border-radius:12px;background:#171a21;color:#dfe5ef;font:500 12.5px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.p-act{display:flex;gap:8px;padding:14px 20px 20px;margin-top:auto}
+.p-act button{flex:1;height:40px;border-radius:10px;border:1px solid var(--line-2);background:#fff;font-size:14px;font-weight:560;cursor:pointer;transition:border-color .14s,background .14s}
+.p-act button:hover{border-color:var(--ink)}
+.p-act .done{background:var(--pad-t);border-color:var(--pad)}
+.hint{margin-top:14px;font-size:15px;color:var(--mute)}
+
+/* Sections */
+main section.wrap{padding-top:clamp(88px,11vw,148px)}
+h2{font:700 clamp(34px,4.6vw,60px)/1.02 var(--display);letter-spacing:-.035em;text-wrap:balance;max-width:17ch}
+.sub{margin-top:16px;max-width:52ch;font-size:clamp(17px,1.3vw,19px);color:var(--ink-2)}
+h3{font:650 22px/1.2 var(--display);letter-spacing:-.015em}
+
+.formats{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 34px;padding-block:36px 0;margin-top:clamp(44px,6vw,72px);border-top:1px solid var(--line)}
+.formats p{font-size:15px;color:var(--mute);margin-right:6px}
+.formats li{font:650 19px var(--display);color:#6a707c;letter-spacing:-.01em}
+
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:44px}
+.steps li{padding:26px 24px 28px;border-radius:18px;background:var(--tray)}
+.steps .n{display:grid;place-items:center;width:34px;height:34px;margin-bottom:46px;border-radius:50%;background:#fff;border:1px solid var(--line-2);font-weight:650;font-size:14px}
+.steps p{margin-top:8px;color:var(--ink-2);font-size:16px}
+kbd{font:600 13px var(--mono);padding:2px 7px;border-radius:6px;background:#fff;border:1px solid var(--line-2);border-bottom-width:2px;white-space:nowrap}
+
+.rows{display:grid;gap:clamp(72px,9vw,120px);margin-top:clamp(52px,6vw,80px)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:40px var(--gap);align-items:center}
+.row:nth-child(even) .copy{order:2}
+.copy h3{font-size:clamp(28px,2.8vw,38px);line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance}
+.copy p{margin-top:16px;color:var(--ink-2);max-width:44ch}
+.copy ul{margin-top:22px;display:grid;gap:10px;font-size:16px;color:var(--ink-2)}
+.copy li{display:grid;grid-template-columns:20px 1fr;gap:10px}
+.copy li::before{content:"";width:10px;height:10px;margin-top:8px;border-radius:3px;background:var(--c,var(--sel))}
+
+/* The mockups share one tray; each takes the box-model colour of what it shows */
+.mock{position:relative;padding:clamp(18px,3vw,34px);border-radius:24px;background:var(--t,var(--tray));overflow:hidden}
+.card{background:#fff;border:1px solid rgba(21,23,28,.08);border-radius:14px;box-shadow:0 1px 2px rgba(21,23,28,.06),0 12px 28px -16px rgba(21,23,28,.22)}
+.m-name{--t:var(--box-t)}
+.m-name .card{padding:20px}
+.m-name .big{font:700 30px/1.05 var(--display);letter-spacing:-.03em;margin:2px 0 6px}
+.m-name small{font-size:13px;color:var(--mute)}
+.icons{display:grid;gap:8px;margin-top:14px}
+.icons li{display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);font-size:14px}
+.icons li:first-child{border-color:var(--box);background:#f6faff}
+.icons svg{width:22px;height:22px;justify-self:center}
+.icons b{font-weight:600}.icons span{color:var(--mute);font-size:13px}
+.icons em{font-style:normal;font-size:12px;font-weight:600;color:#2c5f8f;background:var(--box-t);padding:2px 8px;border-radius:99px}
+
+.m-motion{--t:var(--margin-t);padding-bottom:0;height:520px}
+.m-motion .shots{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.m-motion img{display:block;width:100%;height:auto;border-radius:14px 14px 0 0;border:1px solid rgba(21,23,28,.1);border-bottom:0;box-shadow:0 18px 40px -22px rgba(80,40,0,.35)}
+.m-motion figure:last-child{margin-top:48px}
+
+.m-test{--t:var(--pad-t)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pane{padding:12px}.pane small{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-bottom:10px}
+.mini{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.mini i{height:54px;border-radius:7px;background:#e9edf2}
+.mini.a i:nth-child(1){background:#ffd2b0}.mini.a i:nth-child(2){background:#f8bcd3}.mini.a i:nth-child(3){background:#cdc4ff}
+.mini.b i:nth-child(1){background:#ffd2b0}.mini.b i:nth-child(2){background:#f8bcd3;transform:translateY(10px)}.mini.b i:nth-child(3){background:#cdc4ff;transform:translateY(20px);opacity:.5}
+.verdict{margin-top:12px;padding:18px}
+.verdict .top-line{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.verdict strong{font:700 40px/1 var(--display);letter-spacing:-.03em}
+.verdict .top-line span{font-size:14px;color:var(--mute)}
+.ticks{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:14px 0}
+.ticks i{height:8px;border-radius:4px;background:var(--pad)}.ticks i.off{background:var(--margin)}
+.verdict p{font-size:14px;line-height:1.5;color:var(--ink-2)}
+.verdict code{font:500 12.5px var(--mono);background:var(--tray);padding:2px 6px;border-radius:5px}
+
+.m-style{--t:#ebe8f7}
+.pack{display:grid;grid-template-columns:1fr 1.1fr;gap:12px}
+.tree{padding:16px 18px;font:500 13px/1.95 var(--mono);color:var(--ink-2)}
+.tree b{font-weight:650;color:var(--ink)}
+.tree .f{padding-left:18px}
+.spec{display:grid;gap:12px}
+.spec .card{padding:16px}
+.swatch{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+.swatch i{aspect-ratio:1;border-radius:8px}
+.swatch span{font:500 10.5px var(--mono);color:var(--mute)}
+.spec small{font-size:12px;font-weight:600;color:var(--mute)}
+.type{font:700 34px/1 var(--display);letter-spacing:-.03em;margin-top:6px}
+.type+p{font-size:13px;color:var(--mute);margin-top:6px}
+
+.m-lib{--t:var(--tray)}
+.lib{display:grid;grid-template-columns:150px 1fr;gap:12px}
+.folders{padding:10px;display:grid;gap:2px;align-content:start;font-size:14px}
+.folders li{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;color:var(--ink-2)}
+.folders li span{color:var(--faint);font-variant-numeric:tabular-nums}
+.folders li.on{background:var(--sel-tint);color:var(--sel);font-weight:600}
+.saved{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.saved .card{overflow:hidden}
+.thumb{height:92px}
+.saved .card div:last-child{padding:10px 12px;font-size:13px}
+.saved b{display:block;font-weight:600}.saved span{color:var(--mute);font-size:12px}
+
+.who{display:grid;grid-template-columns:repeat(4,1fr);gap:28px;margin-top:44px;border-top:1px solid var(--line);padding-top:30px}
+.who p{margin-top:10px;color:var(--ink-2);font-size:16px}
+
+.private{margin-top:clamp(88px,11vw,148px);background:var(--ink);color:#fff;border-radius:28px;padding:clamp(36px,6vw,80px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:40px var(--gap);align-items:end}
+.private h2{color:#fff}
+.private .sub{color:#c3c8d2}
+.private dl{display:grid;gap:0;border-top:1px solid #343944}
+.private dl div{display:grid;grid-template-columns:140px 1fr;gap:16px;padding:16px 0;border-bottom:1px solid #343944}
+.private dt{font-weight:600}.private dd{color:#c3c8d2;font-size:16px}
+
+.install{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:40px var(--gap);align-items:start}
+.install .btn{margin-top:28px}
+.install ol{counter-reset:s;border-top:1px solid var(--line)}
+.install li{counter-increment:s;display:grid;grid-template-columns:48px 1fr;padding:20px 0;border-bottom:1px solid var(--line)}
+.install li::before{content:counter(s);font:650 18px var(--display);color:var(--sel)}
+code{font:500 .9em/1.4 var(--mono);background:var(--tray);border:1px solid var(--line);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere}
+
+.faq{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:40px var(--gap);align-items:start}
+.faq .list{border-top:1px solid var(--line)}
+details{border-bottom:1px solid var(--line)}
+summary{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 0;font:600 19px/1.3 var(--display);letter-spacing:-.01em;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary i{position:relative;flex:none;width:28px;height:28px;border-radius:50%;border:1px solid var(--line-2);transition:transform .25s var(--ease),background .15s}
+summary i::before,summary i::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:1.5px;margin:-.75px 0 0 -5.5px;background:currentColor}
+summary i::after{transform:rotate(90deg)}
+details[open] summary i{transform:rotate(45deg);background:var(--tray)}
+summary:hover i{border-color:var(--ink)}
+details::details-content{height:0;overflow:clip;transition:height .3s var(--ease),content-visibility .3s allow-discrete}
+details[open]::details-content{height:auto}
+details p{padding:0 48px 24px 0;color:var(--ink-2);max-width:62ch}
+
+main .end.wrap{text-align:center;padding-block:clamp(96px,12vw,160px) 0}
+.end h2{margin:0 auto;max-width:18ch}
+.end .sub{margin:18px auto 0}
+.end .get{justify-content:center}
+.end .note{margin-top:14px}
+
+footer{margin-top:clamp(88px,11vw,140px);border-top:1px solid var(--line)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:10px 26px;padding-block:26px;font-size:15px;color:var(--mute)}
+footer span{margin-right:auto}
+
+@media (max-width:1000px){
+  .demo{grid-template-columns:minmax(0,1fr)}
+  .panel{border-left:0;border-top:1px solid var(--line)}
+  .who{grid-template-columns:1fr 1fr}
+}
+@media (max-width:900px){
+  .top nav{display:none}
+  .hero,.row,.private,.install,.faq{grid-template-columns:minmax(0,1fr)}
+  .row:nth-child(even) .copy{order:0}
+  .steps{grid-template-columns:minmax(0,1fr)}.steps .n{margin-bottom:22px}
+}
+@media (max-width:620px){
+  .stage{padding:12px}
+  .s-hero{grid-template-columns:minmax(0,1fr)}
+  .s-nav span:not(.s-pill){display:none}
+  .s-bento{grid-template-columns:1fr 1fr}.s-bento>div:first-child{grid-column:1/-1}
+  .url{display:none}
+  .pack,.lib,.pair{grid-template-columns:minmax(0,1fr)}
+  .folders{grid-auto-flow:column;overflow-x:auto}
+  .m-motion{height:420px}
+  .who{grid-template-columns:minmax(0,1fr)}
+  .private dl div{grid-template-columns:1fr;gap:2px}
+  .get .btn{flex:1 1 100%}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icon.png" alt="" width="30" height="30">Whatsit</a>
+    <nav aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#faq">Questions</a>
+    </nav>
+    <a class="btn btn-main" href="/whatsit.zip" download>Download</a>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+  <div class="hero">
+    <h1>Point at it. Get its name and its code.</h1>
+    <div>
+      <p class="lede">Whatsit is a free Chrome extension. Click any card, gradient, icon or animation on a website. You learn what it is called, what else people call it, and you get code you can paste into your own site.</p>
+      <div class="get">
+        <a class="btn btn-main" href="/whatsit.zip" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14"/></svg>Download for Chrome</a>
+        <a class="btn btn-soft" href="#how">See how it works</a>
+      </div>
+      <p class="note">Free. No account. Works in Chrome 120 or newer.</p>
+    </div>
+  </div>
+
+  <div class="demo" id="demo">
+    <div class="chrome" aria-hidden="true">
+      <span class="dots"><i></i><i></i><i></i></span>
+      <span class="url"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>northfield.studio</span>
+      <span class="ext"><img src="/icon.png" alt="">Whatsit</span>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="site">
+        <div class="s-nav" data-w="nav"><b>Northfield</b><span>Work</span><span>Studio</span><span>Journal</span><span class="s-pill" data-w="pill">Book a call</span></div>
+        <div class="s-hero">
+          <div class="s-copy">
+            <span class="s-grad" data-w="grad">Make it move.</span>
+            <p>Brand and motion design for teams who ship every week.</p>
+            <div class="s-faces" data-w="avatars"><span><i></i><i></i><i></i><i></i></span>2,400 teams</div>
+          </div>
+          <div class="s-mesh" data-w="mesh">
+            <div class="s-glass" data-w="glass">Lisbon<b>21°</b>Clear until nine</div>
+          </div>
+        </div>
+        <div class="s-bento" data-w="bento">
+          <div><small>Projects shipped</small><strong>318</strong></div>
+          <div class="s-bones" data-w="shimmer"><i></i><i></i><i></i></div>
+          <div><small>Avg. launch</small><strong>9 days</strong></div>
+        </div>
+        <div class="s-belt" data-w="marquee"><span aria-hidden="true" id="belt"></span></div>
+      </div>
+      <div class="sel" id="sel" aria-hidden="true"><span><b id="selName">Glass card</b><em id="selSize"></em></span></div>
+    </div>
+
+    <div class="panel">
+      <div class="p-head"><img src="/icon.png" alt="">Whatsit<span class="live"><i></i>Select element</span></div>
+      <div class="answer" id="answer" aria-live="polite"></div>
+      <div class="tabs" role="tablist" aria-label="Code format">
+        <button role="tab" aria-selected="true" data-f="css">CSS</button>
+        <button role="tab" aria-selected="false" data-f="tw">Tailwind</button>
+        <button role="tab" aria-selected="false" data-f="ai">AI prompt</button>
+      </div>
+      <pre id="code" role="tabpanel"></pre>
+      <div class="p-act">
+        <button type="button" id="copy">Copy</button>
+        <button type="button" id="save">Save to folder</button>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Try it here. Move over any part of the page above, or tap it.</p>
+
+  <div class="formats">
+    <p>Copies to</p>
+    <ul style="display:contents">
+      <li>HTML</li><li>React</li><li>Tailwind</li><li>GSAP</li><li>Framer Motion</li><li>Figma</li><li>Webflow</li><li>Framer</li><li>Shopify</li><li>WordPress</li><li>Wix</li><li>DESIGN.md</li>
+    </ul>
+  </div>
+</div>
+
+<section class="wrap" id="how">
+  <h2>Three clicks from "I like that" to code.</h2>
+  <ol class="steps">
+    <li><span class="n">1</span><h3>Open the panel</h3><p>Click the Whatsit icon on any website. A panel opens beside the page and reads its whole style.</p></li>
+    <li><span class="n">2</span><h3>Select what you like</h3><p>Press Select element, or <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>W</kbd>, and click a part. Step out to its container or the whole section if you want more.</p></li>
+    <li><span class="n">3</span><h3>Copy it or save it</h3><p>Pick a format and copy the code. Or save it to a folder with its picture and link, so you can find it next month.</p></li>
+  </ol>
+</section>
+
+<section class="wrap" id="features">
+  <h2>More than a name.</h2>
+  <p class="sub">Knowing what a thing is called is where it starts. Whatsit also shows how it moves, checks your copy against the original, and keeps what you find.</p>
+
+  <div class="rows">
+    <div class="row">
+      <div class="copy">
+        <h3>The name, and the words people search for</h3>
+        <p>Every part gets its common name, the other names people use, a plain explanation and a search term that works. When the evidence is thin, it says "Most likely called" instead of pretending to be sure.</p>
+        <ul style="--c:var(--box)">
+          <li>Over 150 parts, gradients, effects and animations</li>
+          <li>44,785 icons matched to their exact name and library, from Lucide, Tabler, Phosphor, Material, Font Awesome and more</li>
+        </ul>
+      </div>
+      <div class="mock m-name" aria-hidden="true">
+        <div class="card">
+          <small>This icon is called</small>
+          <div class="big">arrow-up-right</div>
+          <small>Found in 3 libraries</small>
+          <ul class="icons">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg><div><b>Lucide</b><br><span>arrow-up-right</span></div><em>Exact match</em></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg><div><b>Tabler</b><br><span>arrow-up-right</span></div><span>96%</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M9 6h9v9"/></svg><div><b>Phosphor</b><br><span>ArrowUpRight</span></div><span>91%</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="copy">
+        <h3>The motion, start to end</h3>
+        <p>Watch the real element move inside the panel. Six pictures show it from start to end, with its trigger, timing, easing and distance. A video on the page comes as its own file, and a 3D scene is filmed for you.</p>
+        <ul style="--c:var(--margin)">
+          <li>CSS, JavaScript, React, Framer Motion and GSAP</li>
+          <li>A storyboard and a prompt for your AI tool</li>
+          <li>Marked as read from the site, measured or inferred</li>
+        </ul>
+      </div>
+      <div class="mock m-motion">
+        <div class="shots">
+          <figure><img src="/img/film.webp" width="784" height="1800" loading="lazy" alt="The Whatsit panel playing the 3D scene of a hero section, with six pictures from start to end"></figure>
+          <figure><img src="/img/motion.webp" width="784" height="1800" loading="lazy" alt="The Whatsit panel playing the staggered cards of a section, with six pictures from start to end"></figure>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="copy">
+        <h3>A test that shows if your copy matches</h3>
+        <p>The original and your code run side by side. Whatsit compares them at six moments and tells you how alike they are. Got the code from an AI tool? Paste its answer and copy back a message that says what to fix.</p>
+        <ul style="--c:var(--pad)">
+          <li>Errors, missing movement and colour drift</li>
+          <li>Pasted code runs in a sealed frame</li>
+        </ul>
+      </div>
+      <div class="mock m-test" aria-hidden="true">
+        <div class="pair">
+          <div class="card pane"><small>Original</small><div class="mini a"><i></i><i></i><i></i></div></div>
+          <div class="card pane"><small>Your code</small><div class="mini b"><i></i><i></i><i></i></div></div>
+        </div>
+        <div class="card verdict">
+          <div class="top-line"><strong>84% alike</strong><span>5 of 6 moments match</span></div>
+          <div class="ticks"><i></i><i></i><i></i><i></i><i class="off"></i><i></i></div>
+          <p>The third card starts late. Tell your AI tool: <code>stagger the cards by 80ms, not 160ms</code></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="copy">
+        <h3>The whole style in one file</h3>
+        <p>Take a site's colours, type, spacing, corners and shadows as a style guide you can build from. Bring it into the tool you already use, with the steps to import it.</p>
+        <ul style="--c:#8b7fd6">
+          <li>DESIGN.md, CSS and SCSS variables, JSON tokens</li>
+          <li>Tailwind v3 and v4, Figma variables, Tokens Studio</li>
+          <li>One zip with tokens, components, animations and screenshots</li>
+        </ul>
+      </div>
+      <div class="mock m-style" aria-hidden="true">
+        <div class="pack">
+          <div class="card tree">
+            <b>northfield-pack.zip</b>
+            <div class="f">tokens/</div>
+            <div class="f">components/</div>
+            <div class="f">animations/</div>
+            <div class="f">assets/</div>
+            <div class="f">screenshots/</div>
+            <div class="f"><b>DESIGN.md</b></div>
+            <div class="f">README.md</div>
+          </div>
+          <div class="spec">
+            <div class="card"><small>Palette</small>
+              <div class="swatch"><i style="background:#15171c"></i><i style="background:#ff7a2f"></i><i style="background:#e5407f"></i><i style="background:#6b4cff"></i><i style="background:#ffd9c3"></i></div>
+            </div>
+            <div class="card"><small>Display type</small><div class="type">Aa Gg</div><p>Funnel Display 800, closest free font</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="copy">
+        <h3>A library that remembers where you saw it</h3>
+        <p>Save websites, sections, components and animations to folders. Each one keeps its picture, its code, your notes and the link back. You won't have to dig through your history for that one site again.</p>
+        <ul style="--c:var(--sel)">
+          <li>Folders, notes, search and rename</li>
+          <li>Zip downloads, backup and restore, and your own motion recordings</li>
+        </ul>
+      </div>
+      <div class="mock m-lib" aria-hidden="true">
+        <div class="lib">
+          <ul class="card folders">
+            <li class="on">Heroes <span>24</span></li>
+            <li>Pricing <span>9</span></li>
+            <li>Motion <span>31</span></li>
+            <li>Footers <span>6</span></li>
+          </ul>
+          <div class="saved">
+            <div class="card"><div class="thumb" style="background:radial-gradient(at 20% 20%,#ffb46e,transparent 55%),radial-gradient(at 85% 80%,#8f7dff,transparent 55%),#ffd9c3"></div><div><b>Mesh hero</b><span>northfield.studio</span></div></div>
+            <div class="card"><div class="thumb" style="background:linear-gradient(160deg,#15171c,#2f3a55)"></div><div><b>Dark bento</b><span>Saved with code</span></div></div>
+            <div class="card"><div class="thumb" style="background:linear-gradient(120deg,#e0efd6,#d9e8f6)"></div><div><b>Logo marquee</b><span>3 notes</span></div></div>
+            <div class="card"><div class="thumb" style="background:repeating-linear-gradient(90deg,#f4f5f8 0 22px,#e3e6ec 22px 24px)"></div><div><b>Stagger reveal</b><span>My recording</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="for">
+  <h2>Made for people who build from what they see.</h2>
+  <div class="who">
+    <div><h3>Designers</h3><p>Name the thing in the reference, then brief it without hand-waving.</p></div>
+    <div><h3>Developers</h3><p>Skip DevTools archaeology. Get the styles, the motion and clean code.</p></div>
+    <div><h3>No-code builders</h3><p>Paste straight into Webflow, Framer, Shopify, WordPress or Wix.</p></div>
+    <div><h3>AI builders</h3><p>Give your AI tool the exact name, a storyboard and a prompt that works.</p></div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="private">
+    <div>
+      <h2>It all stays in your browser.</h2>
+      <p class="sub">Whatsit works on your computer and nowhere else. What you save is yours, and nobody sees what you look at.</p>
+    </div>
+    <dl>
+      <div><dt>No account</dt><dd>Install it and start. There is nothing to sign up for.</dd></div>
+      <div><dt>No server</dt><dd>Pages are read in your browser. Nothing is uploaded.</dd></div>
+      <div><dt>No API key</dt><dd>It works without paying for, or connecting, any AI service.</dd></div>
+    </dl>
+  </div>
+</div>
+
+<section class="wrap install" id="install">
+  <div>
+    <h2>Install it in a minute.</h2>
+    <p class="sub">Whatsit is not in the Chrome Web Store yet, so you add it yourself. It takes five short steps.</p>
+    <a class="btn btn-main" href="/whatsit.zip" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14"/></svg>Download whatsit.zip</a>
+  </div>
+  <ol>
+    <li><span>Unzip the file and keep the <b>whatsit</b> folder somewhere it can stay.</span></li>
+    <li><span>Open <code>chrome://extensions</code> in Chrome.</span></li>
+    <li><span>Switch on <b>Developer mode</b> at the top right.</span></li>
+    <li><span>Press <b>Load unpacked</b> and choose the <b>whatsit</b> folder.</span></li>
+    <li><span>Pin Whatsit to your toolbar, open any website and press <b>Select element</b>.</span></li>
+  </ol>
+</section>
+
+<section class="wrap faq" id="faq">
+  <h2>Questions people ask.</h2>
+  <div class="list">
+    <details name="q"><summary>Is it free?<i aria-hidden="true"></i></summary><p>Yes. There is no plan, no trial and no account.</p></details>
+    <details name="q"><summary>Why is it not in the Chrome Web Store?<i aria-hidden="true"></i></summary><p>It is on its way. Until then you load it yourself with Developer mode, which Chrome allows for any extension. The steps above take about a minute.</p></details>
+    <details name="q"><summary>Does it work on every website?<i aria-hidden="true"></i></summary><p>On almost every one. Chrome does not let any extension run on its own pages, on the Chrome Web Store or inside PDFs. Canvas and WebGL content is filmed rather than copied, and you get a storyboard and a prompt for it.</p></details>
+    <details name="q"><summary>Is it okay to use what I copy?<i aria-hidden="true"></i></summary><p>A style, a layout idea or an easing curve is generally free to learn from. A site's code, pictures, logos and words belong to its owner. Whatsit swaps their words and pictures for neutral ones unless you ask it to keep them. Make the result your own before you publish it. This is general information, not legal advice.</p></details>
+    <details name="q"><summary>Which AI tools does it work with?<i aria-hidden="true"></i></summary><p>Any of them. The prompt, the storyboard and the test page are plain text and pictures, so you can paste them into the tool you already use.</p></details>
+    <details name="q"><summary>What about fonts?<i aria-hidden="true"></i></summary><p>Licensed fonts are never copied. Whatsit names the font and puts the closest free Google font in its place.</p></details>
+  </div>
+</section>
+
+<section class="wrap end">
+  <h2>Next time you see something you like, you will know what it is called.</h2>
+  <p class="sub">And you will have its code before you close the tab.</p>
+  <div class="get">
+    <a class="btn btn-main" href="/whatsit.zip" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14"/></svg>Download for Chrome</a>
+  </div>
+  <p class="note">Free. No account. Works in Chrome 120 or newer.</p>
+</section>
+</main>
+
+<footer><div class="wrap"><span>Whatsit 0.4.0</span><a href="#install">Install</a><a href="/whatsit.zip" download>Download</a><a href="https://github.com/mdmonirgr8r-rgb/website-md-file">Source on GitHub</a></div></footer>
+
+<script>
+const W = {
+  nav: { name: 'Sticky navigation bar', aka: ['Fixed header', 'Sticky navbar'], says: 'A navigation bar that stays on screen while you scroll.',
+    css: '.nav {\n  position: sticky;\n  top: 0;\n  display: flex;\n  align-items: center;\n  gap: 18px;\n  background: #fff;\n  border-radius: 12px;\n}',
+    tw: 'class="sticky top-0 flex items-center gap-[18px] rounded-xl border bg-white px-4 py-2.5"',
+    ai: 'Add a navigation bar that sticks to the top while the page scrolls: logo on the left, three text links, and a black pill button on the right.' },
+  pill: { name: 'Pill button', aka: ['Capsule button', 'Rounded-full button'], says: 'A button with fully round ends.',
+    css: '.button {\n  padding: 8px 16px;\n  border-radius: 999px;\n  background: #15171c;\n  color: #fff;\n  font-weight: 560;\n}',
+    tw: 'class="rounded-full bg-neutral-900 px-4 py-2 text-[13px] font-medium text-white"',
+    ai: 'Make the main button a pill: fully round ends, near-black fill, white medium-weight text, 8px by 16px padding.' },
+  grad: { name: 'Gradient text', aka: ['Gradient clip', 'Text fill gradient'], says: 'The gradient shows only through the letters.',
+    css: '.title {\n  background: linear-gradient(100deg,\n    #ff7a2f, #e5407f 50%, #6b4cff);\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n}',
+    tw: 'class="bg-gradient-to-r from-[#ff7a2f] via-[#e5407f] to-[#6b4cff] bg-clip-text text-transparent"',
+    ai: 'Fill the headline with a gradient from orange through pink to violet, clipped to the letters so only the text shows it.' },
+  avatars: { name: 'Avatar stack', aka: ['Avatar group', 'Facepile'], says: 'Small round portraits that overlap one another.',
+    css: '.avatars img {\n  width: 30px;\n  height: 30px;\n  border-radius: 50%;\n  border: 2px solid #fff;\n  margin-left: -9px;\n}',
+    tw: 'class="flex -space-x-2 [&>img]:size-[30px] [&>img]:rounded-full [&>img]:ring-2 [&>img]:ring-white"',
+    ai: 'Show four round profile pictures that overlap by about a third, each with a 2px white ring, followed by a short count.' },
+  mesh: { name: 'Mesh gradient', aka: ['Multi-point gradient', 'Blurry gradient', 'Fluid gradient'], says: 'Several soft colour spots overlap and melt into one another.',
+    css: '.mesh {\n  background:\n    radial-gradient(at 18% 20%, #ffb46e, transparent 52%),\n    radial-gradient(at 85% 12%, #7cb9ff, transparent 50%),\n    radial-gradient(at 75% 90%, #f27ba9, transparent 55%),\n    #ffd9c3;\n}',
+    tw: 'class="bg-[radial-gradient(at_18%_20%,#ffb46e,transparent_52%),radial-gradient(at_85%_12%,#7cb9ff,transparent_50%),#ffd9c3]"',
+    ai: 'Use a soft mesh gradient as the background: peach, sky blue, pink and violet spots that blend into each other.' },
+  glass: { name: 'Glass card', aka: ['Glassmorphism card', 'Frosted glass card'], says: 'A card that looks like frosted glass. It blurs whatever sits behind it.',
+    css: '.glass-card {\n  background: rgb(255 255 255 / .32);\n  border: 1px solid rgb(255 255 255 / .66);\n  border-radius: 18px;\n  backdrop-filter: blur(16px);\n}',
+    tw: 'class="rounded-[18px] border border-white/65 bg-white/30 backdrop-blur-lg"',
+    ai: 'Add a frosted glass card: white at 32% opacity, a 16px blur of what is behind it, a thin white border and 18px corners.' },
+  bento: { name: 'Bento grid', aka: ['Bento box layout', 'Mixed-size grid'], says: 'Boxes of different sizes fitted together in one grid, like a lunch box.',
+    css: '.bento {\n  display: grid;\n  grid-template-columns: 1.3fr 1fr 1fr;\n  gap: 12px;\n}',
+    tw: 'class="grid grid-cols-[1.3fr_1fr_1fr] gap-3"',
+    ai: 'Lay out three stat boxes in a bento grid: the first one wider, 12px gaps, white boxes with a thin border and 12px corners.' },
+  shimmer: { name: 'Shimmer', aka: ['Shine', 'Skeleton loading', 'Sheen sweep'], says: 'A band of light sweeps across the surface.',
+    css: '.bone {\n  background: linear-gradient(90deg,\n    #e7e9ee 30%, #f8f9fb 50%, #e7e9ee 70%)\n    0 0 / 300% 100%;\n  animation: sheen 1.8s linear infinite;\n}',
+    tw: 'class="animate-[sheen_1.8s_linear_infinite] bg-[length:300%_100%] bg-gradient-to-r from-[#e7e9ee] via-[#f8f9fb] to-[#e7e9ee]"',
+    ai: 'While content loads, show grey bars with a band of light that sweeps left to right every 1.8 seconds.' },
+  marquee: { name: 'Marquee', aka: ['Ticker', 'Infinite scroll strip', 'Logo loop'], says: 'A row of content slides sideways forever. The content is doubled so the loop has no visible seam.',
+    css: '.track {\n  display: flex;\n  width: max-content;\n  animation: belt 24s linear infinite;\n}\n@keyframes belt {\n  to { transform: translateX(-50%); }\n}',
+    tw: 'class="flex w-max animate-[belt_24s_linear_infinite]"',
+    ai: 'Add a strip of client names that slides left forever at a slow, even speed, fading out at both edges.' }
+};
+
+const stage = document.getElementById('stage'), sel = document.getElementById('sel'), answer = document.getElementById('answer'), code = document.getElementById('code');
+const parts = [...stage.querySelectorAll('[data-w]')], tabs = [...document.querySelectorAll('.tabs button')];
+document.getElementById('belt').innerHTML = 'Halden,Ostra,Mirro,Kelvin & Co,Atlas Row,Fennel,Sorrel,'.repeat(2).split(',').filter(Boolean).map((w) => `<b>${w}</b>`).join('');
+
+let now = null, fmt = 'css';
+function frame(el) {
+  const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect(), pad = 4;
+  sel.style.transform = `translate(${r.left - s.left - pad}px,${r.top - s.top - pad}px)`;
+  sel.style.width = r.width + pad * 2 + 'px'; sel.style.height = r.height + pad * 2 + 'px';
+  sel.classList.toggle('low', r.top - s.top < 34);
+  document.getElementById('selSize').textContent = `${Math.round(r.width)} × ${Math.round(r.height)}`;
+}
+function show(el) {
+  const id = el.dataset.w, n = W[id]; if (!n) return;
+  frame(el); sel.classList.add('on');
+  if (id === now) return; now = id;
+  document.getElementById('selName').textContent = n.name;
+  const box = document.createElement('div'), add = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; e.textContent = s; box.append(e); };
+  add('small', '', 'This is called'); add('strong', '', n.name); add('p', 'aka', 'Also called ' + n.aka.slice(0, 2).join(' or ')); add('p', 'says', n.says);
+  answer.replaceChildren(box); code.textContent = n[fmt];
+  save.textContent = 'Save to folder'; save.classList.remove('done');
+}
+for (const t of tabs) t.addEventListener('click', () => { fmt = t.dataset.f; for (const b of tabs) b.setAttribute('aria-selected', b === t); if (now) code.textContent = W[now][fmt]; });
+
+const copy = document.getElementById('copy'), save = document.getElementById('save');
+copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(code.textContent); copy.textContent = 'Copied'; } catch { copy.textContent = 'Select and copy'; } copy.classList.add('done'); setTimeout(() => { copy.textContent = 'Copy'; copy.classList.remove('done'); }, 1600); });
+save.addEventListener('click', () => { save.textContent = 'Saved to Heroes'; save.classList.add('done'); });
+
+// A short tour plays until the visitor takes over
+const tour = ['glass', 'grad', 'pill', 'mesh', 'avatars', 'shimmer', 'marquee', 'bento', 'nav'];
+let step = 0, timer = null, seen = false;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const next = () => { show(stage.querySelector(`[data-w="${tour[step++ % tour.length]}"]`)); };
+const stop = () => { clearInterval(timer); timer = null; };
+function pick(e) { const el = e.target.closest('[data-w]'); if (el) { stop(); seen = true; show(el); } }
+stage.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') pick(e); });
+stage.addEventListener('click', pick);
+next();
+if (!still) new IntersectionObserver(([e]) => { if (e.isIntersecting && !seen && !timer) timer = setInterval(next, 2600); else if (!e.isIntersecting) stop(); }, { threshold: .4 }).observe(stage);
+addEventListener('resize', () => { const el = now && stage.querySelector(`[data-w="${now}"]`); if (el) frame(el); });
+
+const head = document.getElementById('top');
+addEventListener('scroll', () => head.classList.toggle('scrolled', scrollY > 8), { passive: true });
+</script>
+</body>
+</html>
